@@ -23,6 +23,7 @@ import {
   Park,
   Season,
   Feature,
+  FeatureType,
   ParkArea,
   SeasonChangeLog,
   User,
@@ -251,6 +252,22 @@ router.get(
         },
 
         changeLogsQueryPart(),
+      ],
+      // Match the Feature sort order of the Submit page table (GET /parks)
+      order: [
+        [
+          { model: ParkArea, as: "parkArea" },
+          { model: Feature, as: "features" },
+          { model: FeatureType, as: "featureType" },
+          "rank",
+          "ASC",
+        ],
+        [
+          { model: ParkArea, as: "parkArea" },
+          { model: Feature, as: "features" },
+          "name",
+          "ASC",
+        ],
       ],
     });
 
