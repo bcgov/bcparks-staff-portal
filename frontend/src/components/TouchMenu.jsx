@@ -7,7 +7,7 @@ import "./TouchMenu.scss";
 import navItems, { quickLinks } from "./shared/navItems";
 
 export default function TouchMenu({ show = true, closeMenu, userName }) {
-  const { hasAnyRole, isParkOperator } = useAccess();
+  const { checkAccess, isParkOperator } = useAccess();
 
   if (!show) return null;
 
@@ -16,18 +16,30 @@ export default function TouchMenu({ show = true, closeMenu, userName }) {
       <div id="touch-menu">
         <ul className="navbar-nav">
           {navItems
-            .filter((item) =>
-              hasAnyRole(item.allowedRoles) &&
-              !(item.excludeParkOperators && isParkOperator),)
-            // eslint-disable-next-line no-unused-vars -- allowedRoles is intentionally destructured to avoid passing it to DOM elements
-            .map(({ Tag, label, icon, allowedRoles, excludeParkOperators, ...itemProps }) => (
-              <li key={label} className="nav-item">
-                <Tag className="nav-link" onClick={closeMenu} {...itemProps}>
-                  <FontAwesomeIcon icon={icon} className="nav-icon" />
-                  {label}
-                </Tag>
-              </li>
-            ))}
+            .filter(
+              (item) =>
+                checkAccess(item.allowedRoles) &&
+                !(item.excludeParkOperators && isParkOperator),
+            )
+            .map(
+              ({
+                Tag,
+                label,
+                icon,
+                /* eslint-disable no-unused-vars -- these are destructured to avoid passing them to DOM elements */
+                allowedRoles,
+                excludeParkOperators,
+                /* eslint-enable no-unused-vars -- end of DOM prop exclusions */
+                ...itemProps
+              }) => (
+                <li key={label} className="nav-item">
+                  <Tag className="nav-link" onClick={closeMenu} {...itemProps}>
+                    <FontAwesomeIcon icon={icon} className="nav-icon" />
+                    {label}
+                  </Tag>
+                </li>
+              ),
+            )}
         </ul>
 
         <div className="quick-links-heading">

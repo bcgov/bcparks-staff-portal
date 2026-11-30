@@ -6,17 +6,17 @@ import PageLayout from "@/components/PageLayout";
 import { NoParkAccess } from "./NoParkAccess";
 
 export default function LandingPageTabs() {
-  const { ROLES, checkAccess, hasAnyRole, isAuthenticated } = useAccess();
+  const { ROLES, checkAccess, isAuthenticated } = useAccess();
 
   const { data: userData } = useContext(UserContext);
 
   // Check user permissions
   const { hqStaff, hasAllParkAccess } = useMemo(
     () => ({
-      hqStaff: hasAnyRole([ROLES.DOOT_APPROVER]),
-      hasAllParkAccess: checkAccess(ROLES.DOOT_ALL_PARK_ACCESS),
+      hqStaff: checkAccess([ROLES.DOOT_APPROVER]),
+      hasAllParkAccess: checkAccess([ROLES.DOOT_ALL_PARK_ACCESS]),
     }),
-    [checkAccess, hasAnyRole, ROLES.DOOT_APPROVER, ROLES.DOOT_ALL_PARK_ACCESS],
+    [checkAccess, ROLES.DOOT_APPROVER, ROLES.DOOT_ALL_PARK_ACCESS],
   );
 
   // Only HQ staff have access to more than one tab

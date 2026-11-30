@@ -104,7 +104,7 @@ export default function Advisory({ mode }) {
   const [isApprover, setIsApprover] = useState(false);
   const [formError, setFormError] = useState("");
 
-  const { hasAnyRole } = useAccess();
+  const { checkAccess } = useAccess();
   const { getUserAdvisoryRole } = useAdvisoryRole();
   const {
     calculateIsStatHoliday,
@@ -583,7 +583,7 @@ export default function Advisory({ mode }) {
 
   useEffect(() => {
     if (initialized && isAuthenticated) {
-      const approver = hasAnyRole([ROLES.ADVISORY_APPROVER]);
+      const approver = checkAccess([ROLES.ADVISORY_APPROVER]);
 
       setIsApprover(approver);
       Promise.all([
@@ -732,7 +732,7 @@ export default function Advisory({ mode }) {
           );
 
           // Do not pre select access status for RST users
-          const isRecreationUser = hasAnyRole([ROLES.RECREATION_USER]);
+          const isRecreationUser = checkAccess([ROLES.RECREATION_USER]);
 
           if (!isRecreationUser && openAccessStatus) {
             setAccessStatus(openAccessStatus.value);
@@ -813,7 +813,7 @@ export default function Advisory({ mode }) {
     initialized,
     auth.user?.profile?.name,
     mode,
-    hasAnyRole,
+    checkAccess,
     getProtectedAreas,
     getRegions,
     getSections,

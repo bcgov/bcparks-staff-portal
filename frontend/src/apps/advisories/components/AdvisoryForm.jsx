@@ -144,8 +144,8 @@ export default function AdvisoryForm({
   },
 }) {
   const { t } = useTranslation("act");
-  const { hasAnyRole } = useAccess();
-  const isRecreationUser = hasAnyRole([ROLES.RECREATION_USER]);
+  const { checkAccess } = useAccess();
+  const isRecreationUser = checkAccess([ROLES.RECREATION_USER]);
 
   const [showEventDates, setShowEventDates] = useState(false);
   const [affectedResourceError, setAffectedResourceError] = useState("");
@@ -498,7 +498,7 @@ export default function AdvisoryForm({
     let publishedStatus;
 
     // Super admins can specify the publishing status with an extra `advisoryStatus` field on the form
-    if (hasAnyRole([ROLES.SUPER_ADMIN]) && advisoryStatus) {
+    if (checkAccess([ROLES.SUPER_ADMIN]) && advisoryStatus) {
       publishedStatus = advisoryStatus;
     } else {
       // Get the Strapi data for the "Published" advisory status from its code
@@ -1550,7 +1550,7 @@ export default function AdvisoryForm({
           />
         </Form.Group>
 
-        {hasAnyRole([ROLES.ADVISORY_PUBLISH_WITHOUT_APPROVAL]) && (
+        {checkAccess([ROLES.ADVISORY_PUBLISH_WITHOUT_APPROVAL]) && (
           <Form.Group className="form-group" controlId={submitterInput.id}>
             <Form.Label>
               Requested by
@@ -1654,7 +1654,7 @@ export default function AdvisoryForm({
           </div>
         </Form.Group>
 
-        {hasAnyRole([ROLES.SUPER_ADMIN]) && (
+        {checkAccess([ROLES.SUPER_ADMIN]) && (
           <Form.Group className="form-group">
             <Form.Label htmlFor="advisory-status">
               <span className="append-required">Advisory status</span>
@@ -1688,8 +1688,8 @@ export default function AdvisoryForm({
         )}
       </section>
 
-      {!hasAnyRole([ROLES.ADVISORY_PUBLISH_WITHOUT_APPROVAL]) &&
-        hasAnyRole([ROLES.ADVISORY_SUBMITTER]) &&
+      {!checkAccess([ROLES.ADVISORY_PUBLISH_WITHOUT_APPROVAL]) &&
+        checkAccess([ROLES.ADVISORY_SUBMITTER]) &&
         (isStatHoliday || isAfterHours) && (
           <section className="act-af-hour-box d-flex field-bg-blue">
             <FontAwesomeIcon

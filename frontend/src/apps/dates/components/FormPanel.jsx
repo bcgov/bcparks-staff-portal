@@ -158,11 +158,11 @@ function SeasonForm({
 
   // Hooks
   const { ROLES, checkAccess } = useAccess();
-  const approver = checkAccess(ROLES.DOOT_APPROVER);
-  const submitter = checkAccess(ROLES.DOOT_SUBMITTER);
+  const approver = checkAccess([ROLES.DOOT_APPROVER]);
+  const submitter = checkAccess([ROLES.DOOT_SUBMITTER]);
   // Park operators are contributors who aren't also submitters or approvers.
   const parkOperator =
-    checkAccess(ROLES.DOOT_CONTRIBUTOR) && !approver && !submitter;
+    checkAccess([ROLES.DOOT_CONTRIBUTOR]) && !approver && !submitter;
 
   const [data, setData] = useState(null);
   const [notes, setNotes] = useState("");
@@ -1154,8 +1154,12 @@ function FormPanel({
 
   // Check user's approval team
   const { ROLES, checkAccess } = useAccess();
-  const isInformationSvcApprover = checkAccess(ROLES.INFORMATION_SVC_APPROVER);
-  const isReservationSvcApprover = checkAccess(ROLES.RESERVATION_SVC_APPROVER);
+  const isInformationSvcApprover = checkAccess([
+    ROLES.INFORMATION_SVC_APPROVER,
+  ]);
+  const isReservationSvcApprover = checkAccess([
+    ROLES.RESERVATION_SVC_APPROVER,
+  ]);
   const globalFlashMessage = useContext(globalFlashMessageContext);
 
   // Keep the season ID and level together, so they always update in the same render.

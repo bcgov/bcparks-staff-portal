@@ -8,8 +8,7 @@ export default function AccessControlledRoute({
   allowedRoles,
   excludeParkOperators = false,
 }) {
-  const { hasAnyRole, isAuthenticated, checkAccess, isParkOperator } =
-    useAccess();
+  const { checkAccess, isAuthenticated, isParkOperator } = useAccess();
 
   // If not authenticated, redirect to login
   if (!isAuthenticated) {
@@ -18,15 +17,15 @@ export default function AccessControlledRoute({
 
   // If authenticated but lacks required roles, redirect appropriately
   const hasAccess =
-    hasAnyRole(allowedRoles) && !(excludeParkOperators && isParkOperator);
+    checkAccess(allowedRoles) && !(excludeParkOperators && isParkOperator);
 
   if (!hasAccess) {
     // Use smart role-based redirect
-    if (checkAccess(ROLES.DOOT_USER)) {
+    if (checkAccess([ROLES.DOOT_USER])) {
       return <Navigate to="/dates/submit" replace />;
     }
 
-    if (checkAccess(ROLES.ADVISORY_USER)) {
+    if (checkAccess([ROLES.ADVISORY_USER])) {
       return <Navigate to="/advisories-and-closures" replace />;
     }
 
