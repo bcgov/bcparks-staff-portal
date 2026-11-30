@@ -49,8 +49,8 @@ function Buttons({
   onSubmit,
   onApprove,
   approver,
-  submitter,
   parkOperator = false,
+  regionalStaff = false,
   loading = false,
   savingAction = null,
   disableDraftButton = false,
@@ -92,12 +92,8 @@ function Buttons({
         />
       )}
 
-      {/*
-        Show the Submit button for submitters, but hide it for approvers.
-        BCP Regional Staff has a Keycloak group but no specific role.
-        Submitters without the approver role are assumed to be BCP Regional Staff.
-      */}
-      {submitter && !approver && (
+      {/* Show the Submit button for regional staff (submitters who aren't approvers) */}
+      {regionalStaff && (
         <ActionButton
           label={
             continueToNext
@@ -120,8 +116,8 @@ Buttons.propTypes = {
   onSubmit: PropTypes.func.isRequired,
   onApprove: PropTypes.func.isRequired,
   approver: PropTypes.bool.isRequired,
-  submitter: PropTypes.bool.isRequired,
   parkOperator: PropTypes.bool,
+  regionalStaff: PropTypes.bool,
   loading: PropTypes.bool,
   savingAction: PropTypes.oneOf([
     "draft",
@@ -157,12 +153,14 @@ function SeasonForm({
   const flashMessage = useContext(globalFlashMessageContext);
 
   // Hooks
-  const { ROLES, checkAccess } = useAccess();
+  const {
+    ROLES,
+    checkAccess,
+    isParkOperator: parkOperator,
+    isRegionalStaff: regionalStaff,
+  } = useAccess();
   const approver = checkAccess([ROLES.DOOT_APPROVER]);
   const submitter = checkAccess([ROLES.DOOT_SUBMITTER]);
-  // Park operators are contributors who aren't also submitters or approvers.
-  const parkOperator =
-    checkAccess([ROLES.DOOT_CONTRIBUTOR]) && !approver && !submitter;
 
   const [data, setData] = useState(null);
   const [notes, setNotes] = useState("");
@@ -1099,8 +1097,8 @@ function SeasonForm({
 
           <Buttons
             approver={approver}
-            submitter={submitter}
             parkOperator={parkOperator}
+            regionalStaff={regionalStaff}
             onApprove={onApprove}
             onSave={() => promptAndSave()}
             onSaveAndContinue={() => promptAndSave(true)}

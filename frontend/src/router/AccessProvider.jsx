@@ -44,6 +44,24 @@ export default function AccessProvider({ children, auth }) {
     [memoizedRoles],
   );
 
+  // Park operators are contributors who aren't also submitters or approvers.
+  const isParkOperator = useMemo(
+    () =>
+      checkAccess([ROLES.DOOT_CONTRIBUTOR]) &&
+      !checkAccess([ROLES.DOOT_APPROVER]) &&
+      !checkAccess([ROLES.DOOT_SUBMITTER]),
+    [checkAccess],
+  );
+
+  // BCP Regional Staff has a Keycloak group but no specific role.
+  // Submitters without the approver role are assumed to be BCP Regional Staff.
+  const isRegionalStaff = useMemo(
+    () =>
+      checkAccess([ROLES.DOOT_SUBMITTER]) &&
+      !checkAccess([ROLES.DOOT_APPROVER]),
+    [checkAccess],
+  );
+
   // Log out of Keycloak (and show the login page again)
   const logOut = useCallback(async () => {
     auth.stopSilentRenew();
@@ -64,10 +82,19 @@ export default function AccessProvider({ children, auth }) {
     () => ({
       roles: memoizedRoles,
       checkAccess,
+      isParkOperator,
+      isRegionalStaff,
       logOut,
       isAuthenticated: auth.isAuthenticated,
     }),
-    [memoizedRoles, checkAccess, logOut, auth.isAuthenticated],
+    [
+      memoizedRoles,
+      checkAccess,
+      isParkOperator,
+      isRegionalStaff,
+      logOut,
+      auth.isAuthenticated,
+    ],
   );
 
   // Provide the context value to child components
