@@ -449,7 +449,6 @@ function buildParkAreaOutput(parkArea, hasGateByPublishableId = new Map()) {
     publishableId: parkArea.publishableId,
     name: parkArea.name,
     inReservationSystem: parkArea.inReservationSystem,
-    hasWinterFeeDates: parkArea.hasWinterFeeDates,
     hasGate: hasGateByPublishableId.get(parkArea.publishableId) ?? null,
     features: parkArea.features.map((feature) =>
       buildFeatureOutput(
@@ -563,7 +562,6 @@ router.get(
         "parkId",
         "name",
         "inReservationSystem",
-        "hasWinterFeeDates",
       ],
       where: { parkId: parkIds },
       include: [
