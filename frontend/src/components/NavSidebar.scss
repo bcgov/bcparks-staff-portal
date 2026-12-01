@@ -6,15 +6,14 @@
   flex-shrink: 0;
   align-self: stretch;
   background: var(--surface-color-menus-default);
-  border-right: 1px solid var(--surface-color-border-medium);
+  border-right: 1px solid var(--theme-gray-50);
   box-shadow: var(--surface-shadow-small);
 
-  // Keep the whole menu in view while the page scrolls.
-  // The height is updated in NavSidebar.jsx to fit below any content above it.
+  // Keep the whole menu in view below the sticky header and alert banner while the page scrolls
   .sidebar-content {
     position: sticky;
-    top: var(--top-nav-height);
-    height: calc(100vh - var(--top-nav-height));
+    top: var(--sticky-top-height);
+    height: calc(100vh - var(--sticky-top-height));
     display: flex;
     flex-direction: column;
     padding-top: var(--layout-padding-medium);
@@ -38,6 +37,19 @@
     white-space: nowrap;
   }
 
+  .nav-contact {
+    @include portal-nav-item;
+
+    align-items: flex-start;
+    padding: var(--layout-padding-small)
+      calc(var(--sidebar-item-inset) + var(--layout-padding-medium));
+
+    // Align the icon with the first line of text
+    .nav-icon {
+      margin-top: 0.3em;
+    }
+  }
+
   .quick-links {
     padding-top: var(--layout-padding-large);
   }
@@ -54,7 +66,7 @@
 
   .quick-links-divider {
     margin: var(--layout-margin-medium) var(--layout-margin-medium);
-    border-color: var(--surface-color-border-medium);
+    border-color: var(--theme-gray-50);
     opacity: 1;
   }
 
@@ -84,6 +96,8 @@
       padding-inline: calc(
         var(--sidebar-item-inset) + var(--layout-padding-small)
       );
+      // Keep the same height as the expanded items (one line of text)
+      min-height: calc(1.6em + 2 * var(--layout-padding-small));
     }
 
     .collapse-toggle {

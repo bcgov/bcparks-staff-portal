@@ -1,7 +1,7 @@
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { Link, Outlet } from "react-router-dom";
 import classNames from "classnames";
-import { useMediaQuery } from "usehooks-ts";
+import { useMediaQuery, useResizeObserver } from "usehooks-ts";
 import "./MainLayout.scss";
 import useAccess from "@/hooks/useAccess";
 import { useApiGet } from "@/hooks/useApi";
@@ -11,12 +11,12 @@ import TouchMenu from "@/components/TouchMenu";
 import LoadingBar from "@/components/LoadingBar";
 import FlashMessage from "@/components/FlashMessage";
 import HeaderTitle from "@/components/HeaderTitle";
+import TestEnvBanner from "@/components/TestEnvBanner";
 import FlashMessageContext from "@/contexts/FlashMessageContext";
 import UserContext from "@/contexts/UserContext";
 import useFlashMessage from "@/hooks/useFlashMessage";
-import { Alert } from "react-bootstrap";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCircleExclamation, faXmark } from "@fa-kit/icons/classic/regular";
+import { faXmark } from "@fa-kit/icons/classic/regular";
 
 export default function MainLayout() {
   const { isAuthenticated } = useAccess();
@@ -25,16 +25,19 @@ export default function MainLayout() {
   // Fetch the user name to display in the header
   const userDetails = useApiGet("/user");
 
-  // Check if the app is running in production
-  const isProduction =
-    typeof window !== "undefined" &&
-    window.location.hostname === "staff.bcparks.ca";
-
   // Show or hide the touch menu
   const [showTouchMenu, setShowTouchMenu] = useState(false);
 
   // Show the side nav if it fits on screen, otherwise use the touch menu
   const showSidebar = useMediaQuery(SIDEBAR_MEDIA_QUERY);
+
+  // Measure the test environment banner, which sticks below the header with
+  // the side nav. Its height changes when the text wraps.
+  const testBannerRef = useRef(null);
+  const { height: testBannerHeight = 0 } = useResizeObserver({
+    ref: testBannerRef,
+    box: "border-box",
+  });
 
   const userName = useMemo(() => {
     if (!isAuthenticated || userDetails.loading || userDetails.error) return "";
@@ -86,6 +89,7 @@ export default function MainLayout() {
           className={classNames("layout main", {
             "has-sidebar": isAuthenticated && showSidebar,
           })}
+          style={{ "--test-banner-height": `${testBannerHeight}px` }}
         >
           <header className="bcparks-global navbar navbar-dark px-3 d-flex align-items-center container-fluid py-1 bg-primary-nav">
             <HeaderTitle />
@@ -126,16 +130,7 @@ export default function MainLayout() {
             />
           )}
 
-          {!isProduction && (
-            <Alert
-              variant="danger"
-              className="text-center text-white border-0 rounded-0 mb-0"
-            >
-              <FontAwesomeIcon className="me-2" icon={faCircleExclamation} />
-              Testing environment only. Information entered will not appear on
-              the live reservation site or on bcparks.ca.
-            </Alert>
-          )}
+          <TestEnvBanner ref={testBannerRef} />
 
           <main className="p-0 d-flex flex-column flex-md-row">
             {/* Authenticated user with roles: show sidebar and main content */}

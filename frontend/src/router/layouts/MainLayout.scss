@@ -7,6 +7,12 @@
   // 80px logo + padding + border
   --top-nav-height: 90px;
 
+  // Height of the sticky header and alert banner with the side nav.
+  // --test-banner-height is measured in MainLayout.jsx (0px in production).
+  --sticky-top-height: calc(
+    var(--top-nav-height) + var(--test-banner-height, 0px)
+  );
+
   & > header {
     min-height: var(--top-nav-height);
     flex-wrap: nowrap;
@@ -48,12 +54,14 @@
     height: var(--top-nav-height);
   }
 
-  & > main {
-    flex: 1;
+  &.has-sidebar > .test-env-banner {
+    position: sticky;
+    top: var(--top-nav-height);
+    z-index: 1020; // Bootstrap $zindex-sticky
   }
 
-  & > .alert {
-    background-color: var(--support-border-color-danger);
+  & > main {
+    flex: 1;
   }
 
   & > footer {

@@ -1,0 +1,22 @@
+.test-env-banner {
+  // Centre the icon and text, like the previous banner
+  .bcds-Alert-Banner--Container {
+    justify-content: center;
+  }
+
+  .bcds-Alert-Banner--Content {
+    flex-grow: 0;
+    text-align: center;
+  }
+
+  // Align the icon with the first line of the small banner text.
+  // The BC Gov styles are sized for the medium banner, and the icon
+  // inherits the page line height, so it sits lower than the text.
+  &.small .bcds-Alert-Banner--Icon {
+    display: flex;
+    align-items: center;
+    align-self: flex-start;
+    height: 1.313rem; // Line height of --typography-regular-small-body
+    padding-top: 0;
+  }
+}
