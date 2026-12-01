@@ -65,6 +65,7 @@ const readyToPublishHandler = router.get.mock.calls
 
 /**
  * Wraps a plain object like a Sequelize instance for the ready-to-publish handler.
+ * Only ParkArea and Feature rows are instances; Park rows are queried with `raw: true`.
  * @param {Object} data the model values
  * @returns {Object} the values plus a toJSON method
  */
@@ -272,5 +273,62 @@ describe("ready-to-publish rows", () => {
       { id: 10, featureNames: ["Beach Campground"] },
       { id: 12, featureNames: ["Loop A", "Loop B"] },
     ]);
+  });
+
+  it("returns Park seasons from plain (raw) Park rows", async () => {
+    Season.findAll.mockResolvedValueOnce([
+      {
+        id: 20,
+        publishableId: 200,
+        operatingYear: 2026,
+        readyToPublish: true,
+        seasonType: SEASON_TYPE.REGULAR,
+      },
+      {
+        id: 21,
+        publishableId: 200,
+        operatingYear: 2026,
+        readyToPublish: false,
+        seasonType: SEASON_TYPE.WINTER,
+      },
+    ]);
+    Park.findAll.mockResolvedValueOnce([
+      { id: 7, publishableId: 200, name: "Golden Ears Park" },
+    ]);
+    ParkArea.findAll.mockResolvedValueOnce([]);
+    Feature.findAll.mockResolvedValueOnce([]);
+    const res = { send: vi.fn() };
+
+    await readyToPublishHandler({}, res);
+
+    // Park rows are plain objects, so the handler must request them with raw: true
+    expect(Park.findAll).toHaveBeenCalledWith(
+      expect.objectContaining({ raw: true }),
+    );
+
+    const { seasons } = res.send.mock.calls[0][0];
+    const [regularRow, winterRow] = [20, 21].map((id) =>
+      seasons.find((season) => season.id === id),
+    );
+    const parkRow = {
+      parkName: "Golden Ears Park",
+      parkAreaName: "-",
+      publishableType: "park",
+      featureNames: [],
+    };
+
+    expect(seasons).toHaveLength(2);
+    expect(regularRow).toMatchObject({
+      ...parkRow,
+      displayOperatingYear: "2026 Tiers and gate",
+      readyToPublish: true,
+      seasonType: SEASON_TYPE.REGULAR,
+    });
+    expect(winterRow).toMatchObject({
+      ...parkRow,
+      displayOperatingYear: "2026 – 2027 Winter fee",
+      readyToPublish: false,
+      seasonType: SEASON_TYPE.WINTER,
+    });
   });
 });
