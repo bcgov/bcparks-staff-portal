@@ -29,14 +29,37 @@ export default function AccessProvider({ children, auth }) {
   const rolesKey = useMemo(() => JSON.stringify(roles), [roles]);
   const memoizedRoles = useMemo(() => JSON.parse(rolesKey), [rolesKey]);
 
+  /**
+   * Checks whether the user has any of the given roles. Super admins always pass.
+   * @param {string[]} requiredRoles Role names; access is granted if the user has any of them
+   * @returns {boolean} True if the user is a super admin or has at least one of the roles
+   */
   const checkAccess = useCallback(
-    (requiredRole) => {
+    (requiredRoles) => {
       // Super admin can access everything
       if (memoizedRoles.includes(ROLES.SUPER_ADMIN)) return true;
 
-      return memoizedRoles.includes(requiredRole);
+      return requiredRoles.some((role) => memoizedRoles.includes(role));
     },
     [memoizedRoles],
+  );
+
+  // Park operators are contributors who aren't also submitters or approvers.
+  const isParkOperator = useMemo(
+    () =>
+      checkAccess([ROLES.DOOT_CONTRIBUTOR]) &&
+      !checkAccess([ROLES.DOOT_APPROVER]) &&
+      !checkAccess([ROLES.DOOT_SUBMITTER]),
+    [checkAccess],
+  );
+
+  // BCP Regional Staff has a Keycloak group but no specific role.
+  // Submitters without the approver role are assumed to be BCP Regional Staff.
+  const isRegionalStaff = useMemo(
+    () =>
+      checkAccess([ROLES.DOOT_SUBMITTER]) &&
+      !checkAccess([ROLES.DOOT_APPROVER]),
+    [checkAccess],
   );
 
   // Log out of Keycloak (and show the login page again)
@@ -59,10 +82,19 @@ export default function AccessProvider({ children, auth }) {
     () => ({
       roles: memoizedRoles,
       checkAccess,
+      isParkOperator,
+      isRegionalStaff,
       logOut,
       isAuthenticated: auth.isAuthenticated,
     }),
-    [memoizedRoles, checkAccess, logOut, auth.isAuthenticated],
+    [
+      memoizedRoles,
+      checkAccess,
+      isParkOperator,
+      isRegionalStaff,
+      logOut,
+      auth.isAuthenticated,
+    ],
   );
 
   // Provide the context value to child components

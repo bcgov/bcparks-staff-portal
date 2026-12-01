@@ -78,7 +78,7 @@ function getFormFromParams(level, seasonId) {
 function SubmitPage() {
   const params = useParams();
   const navigate = useNavigate();
-  const { hasAnyRole, ROLES } = useAccess();
+  const { checkAccess, ROLES } = useAccess();
   const globalFlashMessage = useContext(FlashMessageContext);
 
   // Load Park data for the table
@@ -143,7 +143,7 @@ function SubmitPage() {
     [parks],
   );
 
-  const isApprover = hasAnyRole([ROLES.DOOT_APPROVER]);
+  const isApprover = checkAccess([ROLES.DOOT_APPROVER]);
 
   const statusOptions = useMemo(() => {
     const options = [

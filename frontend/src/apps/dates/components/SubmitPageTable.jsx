@@ -237,7 +237,7 @@ function StatusTableRow({
   // user role
   const { ROLES, checkAccess } = useAccess();
   const approver = useMemo(
-    () => checkAccess(ROLES.DOOT_APPROVER),
+    () => checkAccess([ROLES.DOOT_APPROVER]),
     [checkAccess, ROLES.DOOT_APPROVER],
   );
 
@@ -481,8 +481,8 @@ FeaturesByFeatureTypeNoAreas.propTypes = {
 };
 
 function Table({ park, formPanelHandler, sortOrder }) {
-  const { hasAnyRole, ROLES } = useAccess();
-  const isApprover = hasAnyRole([ROLES.DOOT_APPROVER]);
+  const { checkAccess, ROLES } = useAccess();
+  const isApprover = checkAccess([ROLES.DOOT_APPROVER]);
 
   // Constants
   const parkAreas = park.parkAreas || [];

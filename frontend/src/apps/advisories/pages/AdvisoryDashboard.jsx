@@ -106,7 +106,7 @@ export default function AdvisoryDashboard({
   const { t } = useTranslation("act");
   const globalFlashMessage = useContext(FlashMessageContext);
   const auth = useAuth();
-  const { hasAnyRole, ROLES } = useAccess();
+  const { checkAccess, ROLES } = useAccess();
   const {
     getRegions,
     getManagementAreas,
@@ -205,7 +205,7 @@ export default function AdvisoryDashboard({
     },
   });
 
-  const isApprover = hasAnyRole([ROLES.ADVISORY_APPROVER]);
+  const isApprover = checkAccess([ROLES.ADVISORY_APPROVER]);
   const canMarkReviewed = isReviewDashboard && isApprover;
 
   // Only approvers have access to more than one tab

@@ -37,7 +37,7 @@ export default function AdvisorySummary() {
   const { cmsData, setCmsData } = useContext(CmsDataContext);
   const globalFlashMessage = useContext(FlashMessageContext);
   const auth = useAuth();
-  const { hasAnyRole, ROLES } = useAccess();
+  const { checkAccess, ROLES } = useAccess();
   const { cmsGet } = useCms();
   const [isLoadingPage, setIsLoadingPage] = useState(true);
   const [isPublished, setIsPublished] = useState(false);
@@ -369,7 +369,7 @@ export default function AdvisorySummary() {
   }, [advisoryStatusCode]);
 
   // Only approvers can mark advisories/closures as reviewed
-  const isApprover = hasAnyRole([ROLES.ADVISORY_APPROVER]);
+  const isApprover = checkAccess([ROLES.ADVISORY_APPROVER]);
 
   /**
    * Handles the "unpublish" action. Sends a request to the CMS to unpublish the
@@ -517,7 +517,7 @@ export default function AdvisorySummary() {
                           </>
                         )}
 
-                        {hasAnyRole([
+                        {checkAccess([
                           ROLES.ADVISORY_SUBMITTER,
                           ROLES.ADVISORY_APPROVER,
                         ]) && (

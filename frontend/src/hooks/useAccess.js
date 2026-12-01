@@ -1,32 +1,17 @@
-import { useCallback, useContext, useMemo } from "react";
+import { useContext } from "react";
 import AccessContext from "@/contexts/AccessContext";
 import { ROLES } from "@/config/permissions";
 
+/**
+ * Returns everything from the access context (roles, checkAccess, isParkOperator,
+ * isRegionalStaff, logOut, isAuthenticated) plus the ROLES constants.
+ * @returns {Object} Access helpers for the current user
+ * @throws {Error} If called outside of AccessProvider
+ */
 export default function useAccess() {
-  const { roles, checkAccess, logOut, isAuthenticated } =
-    useContext(AccessContext);
+  const access = useContext(AccessContext);
 
-  const hasAnyRole = useCallback(
-    (rolesToCheck) => rolesToCheck.some((role) => checkAccess(role)),
-    [checkAccess],
-  );
+  if (!access) throw new Error("useAccess must be used inside AccessProvider");
 
-  // Park operators are contributors who aren't also submitters or approvers.
-  const isParkOperator = useMemo(
-    () =>
-      checkAccess(ROLES.DOOT_CONTRIBUTOR) &&
-      !checkAccess(ROLES.DOOT_APPROVER) &&
-      !checkAccess(ROLES.DOOT_SUBMITTER),
-    [checkAccess],
-  );
-
-  return {
-    roles,
-    checkAccess,
-    ROLES,
-    logOut,
-    isAuthenticated,
-    hasAnyRole,
-    isParkOperator,
-  };
+  return { ...access, ROLES };
 }

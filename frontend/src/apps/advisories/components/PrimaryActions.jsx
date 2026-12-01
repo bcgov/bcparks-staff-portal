@@ -14,14 +14,14 @@ export default function PrimaryActions({
   isSubmitting,
   isSavingDraft,
 }) {
-  const { hasAnyRole } = useAccess();
+  const { checkAccess } = useAccess();
 
   // Allow users to publish/update directly if it's "urgent" (weekend/after hours),
   // or if they are an approver, or if they have permission to publish without approval.
   const canPublish =
     isUrgent ||
     isApprover ||
-    hasAnyRole([ROLES.ADVISORY_PUBLISH_WITHOUT_APPROVAL]);
+    checkAccess([ROLES.ADVISORY_PUBLISH_WITHOUT_APPROVAL]);
 
   // Use the published/scheduled states to decide whether this action is creating or updating public content
   const publishButtonLabel = useMemo(() => {
@@ -35,7 +35,7 @@ export default function PrimaryActions({
     return "Create advisory / closure";
   }, [mode, advisoryStatusCode]);
 
-  if (!hasAnyRole([ROLES.ADVISORY_SUBMITTER, ROLES.ADVISORY_APPROVER])) {
+  if (!checkAccess([ROLES.ADVISORY_SUBMITTER, ROLES.ADVISORY_APPROVER])) {
     return null;
   }
 

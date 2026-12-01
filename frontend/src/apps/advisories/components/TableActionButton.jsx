@@ -39,7 +39,7 @@ export function TableActionButton({
   className = "",
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const { hasAnyRole, ROLES } = useAccess();
+  const { checkAccess, ROLES } = useAccess();
 
   function action(callback) {
     setIsOpen(false);
@@ -117,7 +117,7 @@ export function TableActionButton({
             <FontAwesomeIcon icon={faPen} />
             Edit
           </Dropdown.Item>
-          {hasAnyRole([ROLES.ADVISORY_SUBMITTER, ROLES.ADVISORY_APPROVER]) && (
+          {checkAccess([ROLES.ADVISORY_SUBMITTER, ROLES.ADVISORY_APPROVER]) && (
             <Dropdown.Item
               disabled={!canUnpublish}
               onClick={() => action(onUnpublish)}

@@ -48,15 +48,15 @@ function Buttons({
   onSaveAndContinue,
   onSubmit,
   onApprove,
-  approver,
-  submitter,
-  parkOperator = false,
   loading = false,
   savingAction = null,
   disableDraftButton = false,
   disablePrimaryActionButton = false,
   continueToNext = false,
 }) {
+  const { ROLES, checkAccess, isParkOperator, isRegionalStaff } = useAccess();
+  const approver = checkAccess([ROLES.DOOT_APPROVER]);
+
   return (
     <div className={classNames("d-flex", "flex-column", "d-sm-block", "gap-2")}>
       <ActionButton
@@ -69,7 +69,7 @@ function Buttons({
       />
 
       {/* Show the Save draft and continue button for park operators when continuing to the next form */}
-      {parkOperator && continueToNext && (
+      {isParkOperator && continueToNext && (
         <ActionButton
           label="Save draft and continue"
           onClick={onSaveAndContinue}
@@ -92,12 +92,8 @@ function Buttons({
         />
       )}
 
-      {/*
-        Show the Submit button for submitters, but hide it for approvers.
-        BCP Regional Staff has a Keycloak group but no specific role.
-        Submitters without the approver role are assumed to be BCP Regional Staff.
-      */}
-      {submitter && !approver && (
+      {/* Show the Submit button for regional staff (submitters who aren't approvers) */}
+      {isRegionalStaff && (
         <ActionButton
           label={
             continueToNext
@@ -119,9 +115,6 @@ Buttons.propTypes = {
   onSaveAndContinue: PropTypes.func.isRequired,
   onSubmit: PropTypes.func.isRequired,
   onApprove: PropTypes.func.isRequired,
-  approver: PropTypes.bool.isRequired,
-  submitter: PropTypes.bool.isRequired,
-  parkOperator: PropTypes.bool,
   loading: PropTypes.bool,
   savingAction: PropTypes.oneOf([
     "draft",
@@ -157,12 +150,9 @@ function SeasonForm({
   const flashMessage = useContext(globalFlashMessageContext);
 
   // Hooks
-  const { ROLES, checkAccess } = useAccess();
-  const approver = checkAccess(ROLES.DOOT_APPROVER);
-  const submitter = checkAccess(ROLES.DOOT_SUBMITTER);
-  // Park operators are contributors who aren't also submitters or approvers.
-  const parkOperator =
-    checkAccess(ROLES.DOOT_CONTRIBUTOR) && !approver && !submitter;
+  const { ROLES, checkAccess, isParkOperator: parkOperator } = useAccess();
+  const approver = checkAccess([ROLES.DOOT_APPROVER]);
+  const submitter = checkAccess([ROLES.DOOT_SUBMITTER]);
 
   const [data, setData] = useState(null);
   const [notes, setNotes] = useState("");
@@ -1098,9 +1088,6 @@ function SeasonForm({
           )}
 
           <Buttons
-            approver={approver}
-            submitter={submitter}
-            parkOperator={parkOperator}
             onApprove={onApprove}
             onSave={() => promptAndSave()}
             onSaveAndContinue={() => promptAndSave(true)}
@@ -1154,8 +1141,12 @@ function FormPanel({
 
   // Check user's approval team
   const { ROLES, checkAccess } = useAccess();
-  const isInformationSvcApprover = checkAccess(ROLES.INFORMATION_SVC_APPROVER);
-  const isReservationSvcApprover = checkAccess(ROLES.RESERVATION_SVC_APPROVER);
+  const isInformationSvcApprover = checkAccess([
+    ROLES.INFORMATION_SVC_APPROVER,
+  ]);
+  const isReservationSvcApprover = checkAccess([
+    ROLES.RESERVATION_SVC_APPROVER,
+  ]);
   const globalFlashMessage = useContext(globalFlashMessageContext);
 
   // Keep the season ID and level together, so they always update in the same render.
