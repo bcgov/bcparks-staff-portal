@@ -59,6 +59,11 @@ import {
 
 const router = Router();
 
+/**
+ * Returns when a season was last changed, and by whom.
+ * @param {Object} seasonModel Season with an id
+ * @returns {Promise<{createdAt: Date, createdBy: string}|null>} Latest change log info, or null if none
+ */
 async function getLastUpdatedMetadata(seasonModel) {
   const latestChangeLog = await SeasonChangeLog.findOne({
     where: {
@@ -74,6 +79,8 @@ async function getLastUpdatedMetadata(seasonModel) {
       },
     ],
     order: [["createdAt", "DESC"]],
+    raw: true,
+    nest: true,
   });
 
   if (!latestChangeLog) {
@@ -619,6 +626,7 @@ router.get(
         },
       },
       order: [["operatingYear", "DESC"]],
+      raw: true,
     });
 
     res.json({ seasons });

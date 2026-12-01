@@ -75,6 +75,7 @@ router.get(
         ],
 
         order: [[Sequelize.col("operatingYear"), "ASC"]],
+        raw: true,
       })
     ).map((year) => ({
       label: year.operatingYear.toString(),
@@ -220,7 +221,7 @@ function getInReservationSystem(season) {
  * @returns {Promise<Map<string, DateRangeAnnual>>} - Promise resolving to a Map of DateRangeAnnual records
  */
 async function getDateRangeAnnualsMap() {
-  const dateRangeAnnuals = await DateRangeAnnual.findAll({});
+  const dateRangeAnnuals = await DateRangeAnnual.findAll({ raw: true });
 
   return new Map(
     dateRangeAnnuals.map((dateRangeAnnual) => [
