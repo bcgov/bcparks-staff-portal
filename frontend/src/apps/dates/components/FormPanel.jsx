@@ -48,15 +48,15 @@ function Buttons({
   onSaveAndContinue,
   onSubmit,
   onApprove,
-  approver,
-  parkOperator = false,
-  regionalStaff = false,
   loading = false,
   savingAction = null,
   disableDraftButton = false,
   disablePrimaryActionButton = false,
   continueToNext = false,
 }) {
+  const { ROLES, checkAccess, isParkOperator, isRegionalStaff } = useAccess();
+  const approver = checkAccess([ROLES.DOOT_APPROVER]);
+
   return (
     <div className={classNames("d-flex", "flex-column", "d-sm-block", "gap-2")}>
       <ActionButton
@@ -69,7 +69,7 @@ function Buttons({
       />
 
       {/* Show the Save draft and continue button for park operators when continuing to the next form */}
-      {parkOperator && continueToNext && (
+      {isParkOperator && continueToNext && (
         <ActionButton
           label="Save draft and continue"
           onClick={onSaveAndContinue}
@@ -93,7 +93,7 @@ function Buttons({
       )}
 
       {/* Show the Submit button for regional staff (submitters who aren't approvers) */}
-      {regionalStaff && (
+      {isRegionalStaff && (
         <ActionButton
           label={
             continueToNext
@@ -115,9 +115,6 @@ Buttons.propTypes = {
   onSaveAndContinue: PropTypes.func.isRequired,
   onSubmit: PropTypes.func.isRequired,
   onApprove: PropTypes.func.isRequired,
-  approver: PropTypes.bool.isRequired,
-  parkOperator: PropTypes.bool,
-  regionalStaff: PropTypes.bool,
   loading: PropTypes.bool,
   savingAction: PropTypes.oneOf([
     "draft",
@@ -153,12 +150,7 @@ function SeasonForm({
   const flashMessage = useContext(globalFlashMessageContext);
 
   // Hooks
-  const {
-    ROLES,
-    checkAccess,
-    isParkOperator: parkOperator,
-    isRegionalStaff: regionalStaff,
-  } = useAccess();
+  const { ROLES, checkAccess, isParkOperator: parkOperator } = useAccess();
   const approver = checkAccess([ROLES.DOOT_APPROVER]);
   const submitter = checkAccess([ROLES.DOOT_SUBMITTER]);
 
@@ -1096,9 +1088,6 @@ function SeasonForm({
           )}
 
           <Buttons
-            approver={approver}
-            parkOperator={parkOperator}
-            regionalStaff={regionalStaff}
             onApprove={onApprove}
             onSave={() => promptAndSave()}
             onSaveAndContinue={() => promptAndSave(true)}
