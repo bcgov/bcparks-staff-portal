@@ -597,6 +597,7 @@ router.get(
     // Query 3: Fetch hasGate values; stale records are ignored by the lookup map.
     const hasGateQuery = GateDetail.findAll({
       attributes: ["publishableId", "hasGate"],
+      raw: true,
     });
 
     // Fetch ParkAreas and hasGate values in parallel
@@ -663,6 +664,8 @@ router.get(
               ["seasonId", "ASC"],
               ["createdAt", "DESC"],
             ],
+            raw: true,
+            nest: true,
           })
         : Promise.resolve([]);
 

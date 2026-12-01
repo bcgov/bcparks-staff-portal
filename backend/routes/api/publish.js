@@ -193,6 +193,7 @@ router.get(
         "readyToPublish",
         "seasonType",
       ],
+      raw: true,
     });
 
     // Return if no seasons found
@@ -214,6 +215,7 @@ router.get(
       Park.findAll({
         where: { publishableId: { [Op.in]: publishableIds } },
         attributes: ["id", "publishableId", "name"],
+        raw: true,
       }),
       ParkArea.findAll({
         where: { publishableId: { [Op.in]: publishableIds } },
@@ -261,7 +263,7 @@ router.get(
     parks.forEach((park) =>
       publishableMap.set(park.publishableId, {
         type: "park",
-        ...park.toJSON(),
+        ...park,
       }),
     );
     parkAreas.forEach((parkArea) =>
@@ -436,6 +438,7 @@ async function formatDateRanges(entity, season) {
       dateableId: entity.dateableId,
       publishableId: season.publishableId,
     },
+    raw: true,
   });
 
   // Create a map to look up dateRangeAnnual by dateTypeId

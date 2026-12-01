@@ -151,6 +151,7 @@ export async function getFrontcountryFeatureReservationDates(
         [Op.in]: [...featurePublishableIds, ...areaFeaturePublishableIds],
       },
     },
+    raw: true,
   });
 
   const featureSeasonIds = featureSeasons.map((season) => season.id);
@@ -211,6 +212,9 @@ export async function getFrontcountryFeatureReservationDates(
         ],
       },
     ],
+    // All includes are required belongsTo/hasOne, so nested objects are never null
+    raw: true,
+    nest: true,
   });
 }
 
@@ -295,6 +299,7 @@ export async function getWinterSeason(park, operatingYear) {
       operatingYear,
       seasonType: SEASON_TYPE.WINTER,
     },
+    raw: true,
   });
 
   if (!winterSeasonLookup) {
