@@ -38,6 +38,10 @@ import globalFlashMessageContext from "@/contexts/FlashMessageContext";
 import * as STATUS from "@/constants/seasonStatus";
 import * as SEASON_TYPE from "@/apps/dates/constants/seasonType";
 import { findNextForm } from "@/apps/dates/utils/getEditableFormList";
+import {
+  isDateRangeChanged as isDateRangeChangedFromSaved,
+  isDateRangeAnnualChanged as isDateRangeAnnualChangedFromSaved,
+} from "@/apps/dates/utils/isChangedFromSaved";
 import { formatServerErrorTimestamp } from "@/utils";
 import "./FormPanel.scss";
 
@@ -390,6 +394,57 @@ function SeasonForm({
   const addDeletedDateRangeId = useCallback((id) => {
     setDeletedDateRangeIds((prev) => [...prev, id]);
   }, []);
+
+  // Saved date ranges from the API, by ID.
+  // Date range IDs are unique, so collect them from every Dateable in the season.
+  const savedDateRangesById = useMemo(() => {
+    const savedSeason = apiData?.current;
+
+    if (!savedSeason) return {};
+
+    const dateables = [
+      savedSeason.park?.dateable,
+      savedSeason.parkArea?.dateable,
+      ...(savedSeason.parkArea?.features ?? []).map(
+        (feature) => feature.dateable,
+      ),
+      savedSeason.feature?.dateable,
+    ];
+
+    return keyBy(
+      dateables.flatMap((dateable) => dateable?.dateRanges ?? []),
+      "id",
+    );
+  }, [apiData]);
+
+  // Saved "Dates are the same every year" settings from the API, by ID
+  const savedDateRangeAnnualsById = useMemo(
+    () => keyBy(apiData?.current?.dateRangeAnnuals ?? [], "id"),
+    [apiData],
+  );
+
+  // Checks if a date range differs from its saved version.
+  // The season forms use this to set the "changed" flag, so changing a value back clears it.
+  const isDateRangeChanged = useCallback(
+    (dateRange) =>
+      isDateRangeChangedFromSaved(
+        dateRange,
+        dateRange.id ? savedDateRangesById[dateRange.id] : null,
+      ),
+    [savedDateRangesById],
+  );
+
+  // Checks if a "Dates are the same every year" setting differs from its saved version
+  const isDateRangeAnnualChanged = useCallback(
+    (dateRangeAnnual) =>
+      isDateRangeAnnualChangedFromSaved(
+        dateRangeAnnual,
+        dateRangeAnnual.id
+          ? savedDateRangeAnnualsById[dateRangeAnnual.id]
+          : null,
+      ),
+    [savedDateRangeAnnualsById],
+  );
 
   // Memoize the updated data for saving or detecting changes
   const changesPayload = useMemo(() => {
@@ -929,6 +984,8 @@ function SeasonForm({
       value={{
         setData,
         addDeletedDateRangeId,
+        isDateRangeChanged,
+        isDateRangeAnnualChanged,
         hideAnnualCheckbox: isEditingPublishedSeason,
       }}
     >

@@ -27,7 +27,12 @@ import { useValidationContext } from "@/apps/dates/hooks/useValidation/useValida
 // Individual Feature form section
 function FormSection({ dateTypes, feature, season, previousSeasonDates }) {
   const { elements } = useValidationContext();
-  const { setData, addDeletedDateRangeId } = useContext(DataContext);
+  const {
+    setData,
+    addDeletedDateRangeId,
+    isDateRangeChanged,
+    isDateRangeAnnualChanged,
+  } = useContext(DataContext);
 
   const dateRangeAnnuals = season.dateRangeAnnuals || [];
 
@@ -75,11 +80,16 @@ function FormSection({ dateTypes, feature, season, previousSeasonDates }) {
         dateObj,
       );
 
-      // Set the changed flag for the date range in the current season data object
+      // Set the changed flag, or clear it if the dates match the saved ones again
+      const updatedDateRange = lodashGet(updatedData, [
+        "current",
+        ...dateRangePath,
+      ]);
+
       return lodashSet(
         updatedData,
         ["current", ...dateRangePath, "changed"],
-        true,
+        isDateRangeChanged(updatedDateRange),
       );
     });
   }
@@ -146,6 +156,7 @@ function FormSection({ dateTypes, feature, season, previousSeasonDates }) {
       updatedData.current.dateRangeAnnuals = updateDateRangeAnnualsArray(
         updatedData.current.dateRangeAnnuals,
         updatedAnnual,
+        isDateRangeAnnualChanged,
       );
       return updatedData;
     });

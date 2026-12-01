@@ -97,9 +97,15 @@ export function dateToTimeString(date) {
  * Updates or adds a dateRangeAnnual in the provided array
  * @param {Array} annuals Array of dateRangeAnnual objects
  * @param {Object} updatedAnnual dateRangeAnnual object to update or add
+ * @param {Function} [isChanged] Returns true if the updated dateRangeAnnual differs from its saved version.
+ * Sets the "changed" flag. If omitted, the dateRangeAnnual is always marked as changed.
  * @returns {Array} A new array with the updated or added dateRangeAnnual
  */
-export function updateDateRangeAnnualsArray(annuals, updatedAnnual) {
+export function updateDateRangeAnnualsArray(
+  annuals,
+  updatedAnnual,
+  isChanged = () => true,
+) {
   const index = annuals.findIndex((annual) => {
     if (updatedAnnual?.id) {
       return annual.id === updatedAnnual.id;
@@ -113,8 +119,9 @@ export function updateDateRangeAnnualsArray(annuals, updatedAnnual) {
   if (index !== -1) {
     // Update existing
     const updated = [...annuals];
+    const mergedAnnual = { ...annuals[index], ...updatedAnnual };
 
-    updated[index] = { ...annuals[index], ...updatedAnnual, changed: true };
+    updated[index] = { ...mergedAnnual, changed: isChanged(mergedAnnual) };
     return updated;
   }
   // Add new, ensure tempId
@@ -123,7 +130,7 @@ export function updateDateRangeAnnualsArray(annuals, updatedAnnual) {
   if (!updatedAnnual.tempId) {
     annualToAdd = { ...updatedAnnual, tempId: crypto.randomUUID() };
   }
-  return [...annuals, { ...annualToAdd, changed: true }];
+  return [...annuals, { ...annualToAdd, changed: isChanged(annualToAdd) }];
 }
 
 /**
