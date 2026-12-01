@@ -97,7 +97,12 @@ export default function ParkSeasonForm({
   dateTypes: allDateTypes,
   approver,
 }) {
-  const { setData, addDeletedDateRangeId } = useContext(DataContext);
+  const {
+    setData,
+    addDeletedDateRangeId,
+    isDateRangeChanged,
+    isDateRangeAnnualChanged,
+  } = useContext(DataContext);
 
   const park = season.park;
   const dateRangeAnnuals = season.dateRangeAnnuals || [];
@@ -205,11 +210,17 @@ export default function ParkSeasonForm({
           dateObj,
         );
 
-        // Set the changed flag for the date range in the current season data object
-        return lodashSet(updatedData, [...dateRangePath, "changed"], true);
+        // Set the changed flag, or clear it if the dates match the saved ones again
+        const updatedDateRange = lodashGet(updatedData, dateRangePath);
+
+        return lodashSet(
+          updatedData,
+          [...dateRangePath, "changed"],
+          isDateRangeChanged(updatedDateRange),
+        );
       });
     },
-    [setData],
+    [setData, isDateRangeChanged],
   );
 
   // Adds a new date range to the Park's dateable.dateRanges
@@ -285,6 +296,7 @@ export default function ParkSeasonForm({
       updatedData.current.dateRangeAnnuals = updateDateRangeAnnualsArray(
         updatedData.current.dateRangeAnnuals,
         updatedAnnual,
+        isDateRangeAnnualChanged,
       );
       return updatedData;
     });
