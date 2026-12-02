@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Install Helm 4 and the other tools listed in [Prerequisite](../README.md#prerequisite) in the deployment README
+- Install the tools listed in [Prerequisites](../PREREQUISITES.md)
 
 ## Installing
 
@@ -61,9 +61,9 @@ Alpha environments share the crunchy-postgres infrastructure with the main envir
 
 Test and prod also back up to S3 object storage (`pgBackRest.s3.enabled`). The S3 credentials are in the `s3-pgbackrest` secret, which the Crunchy operator reads. The operator can't read from Vault, so the secret is created once by running the commands below, which copy the values from Vault. `createS3Secret` is `false` in the values files, so Helm never creates this secret.
 
-The credentials are stored in Vault as `S3_ACCESS_KEY_ID` and `S3_ACCESS_SECRET`, at `<environment>/s3-pgbackrest` (see the [Vault layout](../README.md#vault-layout)). The bucket and endpoint are in the values files.
+The credentials are stored in Vault as `S3_ACCESS_KEY_ID` and `S3_ACCESS_SECRET`, at `<environment>/s3-pgbackrest` (see the [Vault layout](../deployment/README.md#vault-layout)). The bucket and endpoint are in the values files.
 
-Log in to Vault (see [Log in to Vault](../README.md#log-in-to-vault)), then create or update the secret. Run the command again whenever the values change in Vault.
+Log in to Vault (see [Log in to Vault](../deployment/README.md#log-in-to-vault)), then create or update the secret. Run the command again whenever the values change in Vault.
 
 ### Test
 
@@ -136,34 +136,22 @@ helm -n a7dd13-prod upgrade crunchy . -f values-prod.yaml
 
 ## Teardown
 
-Don't run `uninstall crunchy` unless you really want to lose all your data!
+> [!CAUTION]
+> `uninstall` deletes the database cluster and all its data.
+>
+> There are deliberately no copy-and-paste commands here. Type the command yourself, using the namespace and release from the table:
+>
+> `helm -n <namespace> uninstall <release>`
 
-### Dev
+| Environment | Namespace     | Release            |
+| ----------- | ------------- | ------------------ |
+| Dev         | `a7dd13-dev`  | `crunchy`          |
+| Alpha-Dev   | `a7dd13-dev`  | `crunchy-alpha`    |
+| Test        | `a7dd13-test` | `crunchy`          |
+| Alpha-Test  | `a7dd13-test` | `crunchy-alpha`    |
+| Training    | `a7dd13-test` | `crunchy-training` |
 
-```sh
-# dev:
-helm -n a7dd13-dev uninstall crunchy
-
-# alpha-dev:
-helm -n a7dd13-dev uninstall crunchy-alpha
-```
-
-### Test
-
-```sh
-# test:
-helm -n a7dd13-test uninstall crunchy
-
-# alpha-test:
-helm -n a7dd13-test uninstall crunchy-alpha
-
-# training: (a third test environment, for RSOs and POs)
-helm -n a7dd13-test uninstall crunchy-training
-```
-
-### Prod
-
-intentionally omitted
+Prod is intentionally omitted.
 
 ---
 

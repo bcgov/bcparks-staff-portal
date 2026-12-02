@@ -4,34 +4,9 @@ This is a quick overview on how to create deployments using the `bcparks-staff-p
 
 ## Prerequisite
 
-Install the tools. The commands are for macOS with Homebrew; see each tool's site for other platforms, including the [helm-secrets installation guide](https://github.com/jkroepke/helm-secrets/wiki/Installation).
+Install the tools listed in [Prerequisites](../PREREQUISITES.md).
 
-```sh
-# Helm 4 or later (https://helm.sh/docs/intro/install/). If Helm 3 is installed, use brew upgrade helm.
-brew install helm
-helm version --short # should print v4.x
-
-# OpenShift CLI
-brew install openshift-cli
-
-# GnuPG, to convert the helm-secrets author's public key for signature verification
-brew install gnupg
-curl -sL https://github.com/jkroepke.gpg | gpg --dearmor > /tmp/helm-secrets.gpg
-
-# helm-secrets plugin (Helm 4 needs all three packages)
-helm plugin install oci://ghcr.io/jkroepke/helm-secrets/secrets:4.7.9 --keyring /tmp/helm-secrets.gpg
-helm plugin install oci://ghcr.io/jkroepke/helm-secrets/secrets-getter:4.7.9 --keyring /tmp/helm-secrets.gpg
-helm plugin install oci://ghcr.io/jkroepke/helm-secrets/secrets-post-renderer:4.7.9 --keyring /tmp/helm-secrets.gpg
-
-# vals resolves the ref+vault:// references (0.22.0 or later)
-brew install vals
-
-# Vault CLI
-brew tap hashicorp/tap
-brew install hashicorp/tap/vault
-```
-
-Install [crunchy-postgres](crunchy-postgres/README.md)
+Install [crunchy-postgres](../crunchy-postgres/README.md)
 
 ## Secrets
 
@@ -97,7 +72,7 @@ Paths in each mount:
 | Vault path                    | Vault keys                                              | Key in `<release>-vault-managed-secret`                 | Used by                                                                                                                |
 | ----------------------------- | ------------------------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `common/license-keys`         | `CKEDITOR_LICENSE_KEY`, `ADMINJS_RELATIONS_LICENSE_KEY` | `CKEDITOR_LICENSE_KEY`, `ADMINJS_RELATIONS_LICENSE_KEY` | Frontend (as `VITE_CKEDITOR_LICENSE_KEY`), backend (AdminJS Relations)                                                 |
-| `<environment>/s3-pgbackrest` | `S3_ACCESS_KEY_ID`, `S3_ACCESS_SECRET`                  | — (in the separate `s3-pgbackrest` secret)              | Database backups (test and prod only). See the [crunchy-postgres README](crunchy-postgres/README.md#s3-backup-secret). |
+| `<environment>/s3-pgbackrest` | `S3_ACCESS_KEY_ID`, `S3_ACCESS_SECRET`                  | — (in the separate `s3-pgbackrest` secret)              | Database backups (test and prod only). See the [crunchy-postgres README](../crunchy-postgres/README.md#s3-backup-secret). |
 
 Vault paths don't merge or fall back, so a value shared by both mounts is copied into each `common` folder.
 
@@ -128,7 +103,7 @@ Helm creates these secrets once with placeholder or generated values and never o
 
 The `install` command can be used when deploying to a namespace for the very first time.
 
-Run the following commands from the `helm/deployment` directory.
+Run the following commands from the `infrastructure/helm/deployment` directory.
 
 ### Dev
 
@@ -182,7 +157,7 @@ Some additional Openshift routes must also be manually created. Use the bcparks.
 
 The `upgrade` command can be used when updating existing deployments in a namespace.
 
-Run the following commands from the `helm/deployment` directory.
+Run the following commands from the `infrastructure/helm/deployment` directory.
 
 ### Dev
 
@@ -222,44 +197,18 @@ helm secrets --evaluate-templates -n a7dd13-test upgrade training . -f values-tr
 
 ## Teardown
 
-The `uninstall` command can be used to remove all resources defined by the Helm chart. Please note that secrets and PVCs created by the Helm chart are not automatically removed.
+> [!CAUTION]
+> `uninstall` removes every resource the chart created, except secrets and PVCs.
+>
+> There are deliberately no copy-and-paste commands here. Type the command yourself, using the namespace and release from the table:
+>
+> `helm -n <namespace> uninstall <release>`
 
-Run the following commands from the `helm/deployment` directory.
-
-NOTE: This wil not remove the secrets.
-
-### Dev
-
-```sh
-helm -n a7dd13-dev uninstall main
-```
-
-### Test
-
-```sh
-helm -n a7dd13-test uninstall main
-```
-
-### Prod
-
-```sh
-helm -n a7dd13-prod uninstall main
-```
-
-### Alpha-Dev
-
-```sh
-helm -n a7dd13-dev uninstall alpha
-```
-
-### Alpha-Test
-
-```sh
-helm -n a7dd13-test uninstall alpha
-```
-
-### Training
-
-```sh
-helm -n a7dd13-test uninstall training
-```
+| Environment | Namespace     | Release    |
+| ----------- | ------------- | ---------- |
+| Dev         | `a7dd13-dev`  | `main`     |
+| Test        | `a7dd13-test` | `main`     |
+| Prod        | `a7dd13-prod` | `main`     |
+| Alpha-Dev   | `a7dd13-dev`  | `alpha`    |
+| Alpha-Test  | `a7dd13-test` | `alpha`    |
+| Training    | `a7dd13-test` | `training` |
