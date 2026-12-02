@@ -436,18 +436,38 @@ async function syncWinterSeasonState({
 }
 
 /**
- * Returns whether a derived Winter season's readyToPublish differs from the
- * Park winter season's value (ignoring a missing Park value).
- * @param {Season} winterSeason Derived Winter season
- * @param {boolean|null|undefined} parkWinterReadyToPublish Park winter readyToPublish
- * @returns {boolean} True when the derived season needs the Park value copied
+ * Synchronizes derived Winter season publishable state, but only when the
+ * derived dates changed or the season's readyToPublish differs from the Park
+ * winter season's value (ignoring a missing Park value).
+ * @param {Object} params State sync parameters
+ * @param {Season} params.winterSeason Derived Winter season
+ * @param {boolean|null|undefined} params.parkWinterReadyToPublish Park winter readyToPublish
+ * @param {boolean} params.rangesChanged Whether the derived Winter fee dates changed
+ * @param {Transaction} [params.transaction] Optional Sequelize transaction
+ * @returns {Promise<void>}
  */
-function hasReadinessMismatch(winterSeason, parkWinterReadyToPublish) {
-  return (
+async function syncWinterSeasonStateIfChanged({
+  winterSeason,
+  parkWinterReadyToPublish,
+  rangesChanged,
+  transaction = null,
+}) {
+  const readinessChanged =
     parkWinterReadyToPublish !== null &&
     typeof parkWinterReadyToPublish !== "undefined" &&
-    winterSeason.readyToPublish !== parkWinterReadyToPublish
-  );
+    winterSeason.readyToPublish !== parkWinterReadyToPublish;
+
+  // Only touch status/readyToPublish when something changed, so repeated runs
+  // (e.g. cron) don't move published seasons back to approved.
+  if (!rangesChanged && !readinessChanged) {
+    return;
+  }
+
+  await syncWinterSeasonState({
+    winterSeason,
+    parkWinterReadyToPublish,
+    transaction,
+  });
 }
 
 /**
@@ -491,18 +511,12 @@ async function syncFeatureWinterSeason(
     transaction,
   });
 
-  // Only touch status/readyToPublish when the dates or the Park's readiness
-  // changed, so repeated runs (e.g. cron) don't move published seasons back to approved.
-  if (
-    rangesChanged ||
-    hasReadinessMismatch(winterSeason, parkWinterReadyToPublish)
-  ) {
-    await syncWinterSeasonState({
-      winterSeason,
-      parkWinterReadyToPublish,
-      transaction,
-    });
-  }
+  await syncWinterSeasonStateIfChanged({
+    winterSeason,
+    parkWinterReadyToPublish,
+    rangesChanged,
+    transaction,
+  });
 
   return true;
 }
@@ -565,35 +579,38 @@ async function syncFeatureWinterDatesOnParkAreaSeason(
     rangesChanged = rangesChanged || deletedCount > 0;
   }
 
-  // Only touch status/readyToPublish when the dates or the Park's readiness
-  // changed, so repeated runs (e.g. cron) don't move published seasons back to approved.
-  if (
-    rangesChanged ||
-    hasReadinessMismatch(winterSeason, parkWinterReadyToPublish)
-  ) {
-    await syncWinterSeasonState({
-      winterSeason,
-      parkWinterReadyToPublish,
-      transaction,
-    });
-  }
+  await syncWinterSeasonStateIfChanged({
+    winterSeason,
+    parkWinterReadyToPublish,
+    rangesChanged,
+    transaction,
+  });
 
   return true;
 }
 
 /**
- * Returns the Winter season that owns a Feature's derived Winter fee dates:
- * the parent ParkArea's season, or the Feature's own season when it has no ParkArea.
+ * Returns the Publishable ID whose Winter season owns a Feature's derived
+ * Winter fee dates: the parent ParkArea's, or the Feature's own when it has no ParkArea.
+ * @param {Feature} feature Feature record (with optional parkArea)
+ * @returns {number|null} Owner Publishable ID
+ */
+function getOwnerPublishableId(feature) {
+  return feature.parkArea
+    ? feature.parkArea.publishableId
+    : feature.publishableId;
+}
+
+/**
+ * Returns the Winter season that owns a Feature's derived Winter fee dates.
  * @param {Feature} feature Feature record (with optional parkArea)
  * @param {Map<number, Season>} winterSeasonByPublishableId Winter seasons keyed by Publishable ID
  * @returns {Season|null} Owner Winter season, or null when none exists
  */
 function getOwnerWinterSeason(feature, winterSeasonByPublishableId) {
-  const ownerPublishableId = feature.parkArea
-    ? feature.parkArea.publishableId
-    : feature.publishableId;
-
-  return winterSeasonByPublishableId.get(ownerPublishableId) ?? null;
+  return (
+    winterSeasonByPublishableId.get(getOwnerPublishableId(feature)) ?? null
+  );
 }
 
 /**
@@ -606,15 +623,7 @@ function getOwnerWinterSeason(feature, winterSeasonByPublishableId) {
  */
 async function getOwnerWinterSeasons(features, operatingYear, transaction) {
   const publishableIds = [
-    ...new Set(
-      features
-        .map((feature) =>
-          feature.parkArea
-            ? feature.parkArea.publishableId
-            : feature.publishableId,
-        )
-        .filter(Boolean),
-    ),
+    ...new Set(features.map(getOwnerPublishableId).filter(Boolean)),
   ];
 
   if (!publishableIds.length) {
