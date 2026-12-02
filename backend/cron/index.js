@@ -8,9 +8,7 @@ import { syncStrapiData } from "../tasks/import-strapi-data/index.js";
 import createSeasons from "../tasks/create-seasons/create-seasons.js";
 import createWinterSeasons from "../tasks/create-winter-seasons/create-winter-seasons.js";
 import createGateDetails from "../tasks/create-gate-details/create-gate-details.js";
-import propagateWinterFeeDates, {
-  clearWinterFeeDatesForUnflaggedParks,
-} from "../utils/propagateWinterFeeDates.js";
+import recalculateWinterFeeDates from "../tasks/recalculate-winter-fee-dates/recalculate-winter-fee-dates.js";
 import { queueEmailReminders } from "../tasks/queue-email-reminders/queue-email-reminders.js";
 
 /**
@@ -38,7 +36,8 @@ async function runAllJobs() {
     await createSeasons(currentDateCollectionYear - 1, transaction);
     await createSeasons(currentDateCollectionYear, transaction);
 
-    // Ensure winter seasons and date ranges exist for newly imported entities.
+    // Ensure winter seasons and date ranges exist for newly imported entities,
+    // then recalculate derived Feature winter fee dates.
     const currentWinterDateCollectionYear = await getCurrentDateCollectionYear(
       SEASON_TYPE.WINTER,
       transaction,
@@ -53,21 +52,10 @@ async function runAllJobs() {
         transaction,
       );
 
-      // Recalculate derived Feature winter fee dates so Strapi flag changes
-      // (e.g. a Feature's winter fee turned off) clear stale dates.
-      for (const parkWinterSeasonId of parkWinterSeasonIds) {
-        await propagateWinterFeeDates(parkWinterSeasonId, transaction);
-      }
-
-      // Parks with the flag off aren't propagated above, so clear their
-      // Features' derived dates directly.
-      const clearedCount = await clearWinterFeeDatesForUnflaggedParks(
+      await recalculateWinterFeeDates(
         winterYear,
+        parkWinterSeasonIds,
         transaction,
-      );
-
-      console.log(
-        `Winter fee propagation for ${winterYear}: ${parkWinterSeasonIds.length} park seasons, ${clearedCount} stale dates cleared for unflagged parks`,
       );
     }
 

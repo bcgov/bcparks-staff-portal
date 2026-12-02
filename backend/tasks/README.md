@@ -6,14 +6,15 @@ Standalone data-maintenance and batch jobs. Each task has its own README with us
 
 These run as part of the scheduled job in [cron](../cron/README.md) (`npm run cron-task`), in the order listed below, and can also be run manually. All but the email reminders run in one transaction; the email reminders run afterward.
 
-| Task                                                       | Purpose                                                                                            |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| [import-strapi-data](./import-strapi-data/README.md)       | Imports Strapi data into the database. _`index.js` runs the importers in the subfolders in order._ |
-| [create-seasons](./create-seasons/README.md)               | Creates Seasons and date ranges for an operating year (`npm run create-seasons`).                  |
-| [populate-date-ranges](./populate-date-ranges/README.md)   | Populates annual and blank date ranges for new operating years. _Called by `create-seasons`._      |
-| [create-winter-seasons](./create-winter-seasons/README.md) | Creates Winter seasons and placeholder fee date ranges (`npm run create-winter-seasons`).          |
-| [create-gate-details](./create-gate-details/README.md)     | Creates missing `GateDetail` records for Parks, ParkAreas, and Features.                           |
-| [queue-email-reminders](./queue-email-reminders/README.md) | Queues emails for pending reminders that are due.                                                  |
+| Task                                                                     | Purpose                                                                                            |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| [import-strapi-data](./import-strapi-data/README.md)                     | Imports Strapi data into the database. _`index.js` runs the importers in the subfolders in order._ |
+| [create-seasons](./create-seasons/README.md)                             | Creates Seasons and date ranges for an operating year (`npm run create-seasons`).                  |
+| [populate-date-ranges](./populate-date-ranges/README.md)                 | Populates annual and blank date ranges for new operating years. _Called by `create-seasons`._      |
+| [create-winter-seasons](./create-winter-seasons/README.md)               | Creates Winter seasons and placeholder fee date ranges (`npm run create-winter-seasons`).          |
+| [recalculate-winter-fee-dates](./recalculate-winter-fee-dates/README.md) | Recalculates derived Feature winter fee dates and clears stale ones.                               |
+| [create-gate-details](./create-gate-details/README.md)                   | Creates missing `GateDetail` records for Parks, ParkAreas, and Features.                           |
+| [queue-email-reminders](./queue-email-reminders/README.md)               | Queues emails for pending reminders that are due.                                                  |
 
 ## Run manually only
 
