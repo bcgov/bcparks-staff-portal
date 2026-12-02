@@ -8,8 +8,8 @@
 3. Ensure winter seasons and date ranges exist for the previous and current
    collection years, then recalculate derived Feature winter fee dates
    (`tasks/recalculate-winter-fee-dates`). Derived dates that no longer apply
-   (Feature or Park winter fee flag off, inactive Feature, Park winter dates not
-   approved) are cleared.
+   (Feature or Park winter fee dates disabled, inactive Feature, Park winter
+   dates not approved) are cleared.
 4. Ensure gate-detail records exist.
 5. Queue email reminders.
 

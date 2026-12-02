@@ -857,18 +857,16 @@ router.post(
         isWinterSeason,
       });
 
-      // A season moving back out of approved/published (e.g. to draft for edits)
-      // makes its derived Winter fee dates stale, so propagate to clear them.
+      // A season moving out of approved or published status (e.g. back to draft
+      // for edits) makes its derived Winter fee dates stale, so propagate to clear them.
       const leftApprovedStatus =
         [STATUS.APPROVED, STATUS.PUBLISHED].includes(season.status) &&
         ![STATUS.APPROVED, STATUS.PUBLISHED].includes(newStatus);
 
-      // Recalculate feature-level Winter fee dates on approved saves, and clear
-      // them when a season leaves approved/published.
-      // This avoids recalculation during other draft/requested/pending-review saves.
-      // Also recalculate when Winter season readyToPublish changes while approved,
-      // so derived feature/parkArea Winter seasons inherit the park value.
-      // Intentionally exclude approved -> published-only transitions.
+      // When only an approved Winter season's readyToPublish changed, the dates
+      // are unchanged, so just copy the value to the derived Winter seasons.
+      // A season leaving approved status needs the full propagation to clear its
+      // derived dates instead.
       const shouldSyncStateOnly =
         isWinterSeason &&
         readyToPublishChanged &&
@@ -877,6 +875,11 @@ router.post(
         season.status === STATUS.APPROVED &&
         !leftApprovedStatus;
 
+      // Propagate when a season leaves approved or published status (to clear
+      // derived dates), or on approved saves where dates, status or Winter
+      // readyToPublish changed (so derived seasons inherit the Park values).
+      // Other draft/requested/pending-review saves and approved -> published
+      // transitions don't propagate.
       if (
         leftApprovedStatus ||
         (newStatus === STATUS.APPROVED &&

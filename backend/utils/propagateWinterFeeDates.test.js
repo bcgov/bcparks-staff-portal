@@ -161,10 +161,10 @@ function addRange(row) {
 
 /**
  * Seeds one park (winter 2026) with:
- * - Feature 1: flagged, standalone (own winter season 600)
- * - Feature 2: winter flag off, with a stale derived row (season 700)
- * - Feature 3: flagged, in ParkArea 40 (season 800), with a stale row left on
- *   its former ParkArea's season 900
+ * - Feature 1: winter fee dates enabled, standalone (own winter season 600)
+ * - Feature 2: winter fee dates disabled, with a stale derived row (season 700)
+ * - Feature 3: winter fee dates enabled, in ParkArea 40 (season 800), with a
+ *   stale row left on its former ParkArea's season 900
  */
 beforeEach(() => {
   vi.clearAllMocks();
@@ -181,7 +181,7 @@ beforeEach(() => {
   db.features = [
     {
       id: 1,
-      name: "Flagged",
+      name: "Winter fees enabled",
       parkId: 1,
       publishableId: 20,
       dateableId: 200,
@@ -191,7 +191,7 @@ beforeEach(() => {
     },
     {
       id: 2,
-      name: "Unflagged",
+      name: "Winter fees disabled",
       parkId: 1,
       publishableId: 30,
       dateableId: 300,
@@ -323,16 +323,16 @@ beforeEach(() => {
 });
 
 describe("propagateWinterFeeDates", () => {
-  it("clears stale derived rows and rebuilds flagged Features", async () => {
+  it("clears stale derived rows and rebuilds Features with winter fee dates enabled", async () => {
     await propagateWinterFeeDates(500);
 
-    // Flag turned off: cleared
+    // Winter fee dates turned off: cleared
     expect(winterRows(700, 300)).toEqual([]);
     // Moved Feature: old ParkArea season cleared, current owner rebuilt
     expect(winterRows(900, 400)).toEqual([]);
     expect(winterRows(800, 400)).toHaveLength(1);
     expect(winterRows(800, 400)[0].startDate).not.toBeNull();
-    // Flagged Feature: winter window overlaps both operating seasons
+    // Winter fee dates enabled: winter window overlaps both operating seasons
     expect(getRangesSignature(winterRows(600, 200))).toBe(
       getRangesSignature([
         { startDate: "2026-11-01", endDate: "2026-11-30" },
@@ -359,10 +359,11 @@ describe("propagateWinterFeeDates", () => {
   });
 
   it("treats Features sharing a ParkArea season independently", async () => {
-    // Unflagged Feature in the same ParkArea (season 800) as flagged Feature 3
+    // Feature with winter fee dates disabled in the same ParkArea (season 800)
+    // as Feature 3
     db.features.push({
       id: 4,
-      name: "Unflagged sibling",
+      name: "Winter fees disabled sibling",
       parkId: 1,
       publishableId: null,
       dateableId: 410,
@@ -380,7 +381,8 @@ describe("propagateWinterFeeDates", () => {
 
     await propagateWinterFeeDates(500);
 
-    // Only the unflagged Feature's rows are cleared; the flagged sibling is calculated
+    // Only the rows of the Feature with winter fee dates disabled are cleared;
+    // its sibling with winter fee dates enabled is calculated
     expect(winterRows(800, 410)).toEqual([]);
     expect(winterRows(800, 400)).toHaveLength(1);
     expect(winterRows(800, 400)[0].startDate).not.toBeNull();
@@ -414,8 +416,8 @@ describe("propagateWinterFeeDates", () => {
     expect(featureSeason.save).not.toHaveBeenCalled();
   });
 
-  it("doesn't recreate derived dates for a Park with the flag off", async () => {
-    // Approved Park winter dates are kept after the flag is turned off
+  it("doesn't recreate derived dates for a Park with winter fee dates disabled", async () => {
+    // Approved Park winter dates are kept after winter fee dates are turned off
     db.parks[0].hasWinterFeeDates = false;
 
     await propagateWinterFeeDates(500);
@@ -507,7 +509,7 @@ describe("propagateWinterFeeDates", () => {
 });
 
 describe("clearWinterFeeDatesForUnflaggedParks", () => {
-  it("clears every Feature's derived rows for Parks with the flag off", async () => {
+  it("clears every Feature's derived rows for Parks with winter fee dates disabled", async () => {
     db.parks[0].hasWinterFeeDates = false;
     addRange({
       seasonId: 600,
@@ -533,17 +535,18 @@ describe("clearWinterFeeDatesForUnflaggedParks", () => {
     expect(await clearWinterFeeDatesForUnflaggedParks(2025)).toBe(0);
   });
 
-  it("does nothing for Parks with the flag on", async () => {
+  it("does nothing for Parks with winter fee dates enabled", async () => {
     expect(await clearWinterFeeDatesForUnflaggedParks(2026)).toBe(0);
     expect(winterRows(700, 300)).toHaveLength(1);
   });
 
-  it("keeps placeholders for flagged Features but not unflagged ones", async () => {
+  it("keeps placeholders for Features with winter fee dates enabled but not disabled ones", async () => {
     db.parks[0].hasWinterFeeDates = false;
     db.ranges = db.ranges.filter(
       (range) => range.dateTypeId !== WINTER_FEE || range.dateableId === 100,
     );
-    // Placeholder that createWinterSeasons re-adds for flagged Feature 1
+    // Placeholder that createWinterSeasons re-adds for Feature 1
+    // (winter fee dates enabled)
     addRange({
       seasonId: 600,
       dateableId: 200,
@@ -551,7 +554,7 @@ describe("clearWinterFeeDatesForUnflaggedParks", () => {
       startDate: null,
       endDate: null,
     });
-    // Leftover placeholder for unflagged Feature 2
+    // Leftover placeholder for Feature 2 (winter fee dates disabled)
     addRange({
       seasonId: 700,
       dateableId: 300,

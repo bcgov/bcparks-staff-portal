@@ -1,5 +1,6 @@
 // This script recalculates derived Feature winter fee dates for an operating year,
-// so Strapi flag changes (e.g. a Feature's winter fee turned off) clear stale dates.
+// so Strapi changes (e.g. a Feature's winter fee dates turned off) clear stale
+// dates.
 // Run it after create-winter-seasons, which provides the Park winter season IDs.
 
 import propagateWinterFeeDates, {
@@ -8,8 +9,9 @@ import propagateWinterFeeDates, {
 
 /**
  * Recalculates derived Feature winter fee dates for one operating year.
- * Propagates each flagged Park's winter season to its Features, then clears
- * derived dates left on Features of Parks with the flag off.
+ * Propagates the winter season of each Park with winter fee dates enabled to
+ * its Features, then clears derived dates left on Features of Parks with
+ * winter fee dates disabled.
  * @param {number} operatingYear Winter operating year to recalculate
  * @param {number[]} parkWinterSeasonIds Park winter season IDs for the year, from createWinterSeasons
  * @param {Transaction} [transaction] Optional Sequelize transaction
@@ -24,14 +26,14 @@ export default async function recalculateWinterFeeDates(
     await propagateWinterFeeDates(parkWinterSeasonId, transaction);
   }
 
-  // Parks with the flag off aren't propagated above, so clear their
-  // Features' derived dates directly.
+  // Parks with winter fee dates disabled aren't propagated above, so clear
+  // their Features' derived dates directly.
   const clearedCount = await clearWinterFeeDatesForUnflaggedParks(
     operatingYear,
     transaction,
   );
 
   console.log(
-    `Winter fee propagation for ${operatingYear}: ${parkWinterSeasonIds.length} park seasons, ${clearedCount} stale dates cleared for unflagged parks`,
+    `Winter fee propagation for ${operatingYear}: ${parkWinterSeasonIds.length} park seasons, ${clearedCount} stale dates cleared for parks with winter fee dates disabled`,
   );
 }

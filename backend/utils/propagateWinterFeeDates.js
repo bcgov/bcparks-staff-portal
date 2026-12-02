@@ -452,14 +452,15 @@ async function syncWinterSeasonStateIfChanged({
   rangesChanged,
   transaction = null,
 }) {
-  const readinessChanged =
+  // A missing Park value isn't a change: syncWinterSeasonState doesn't copy it
+  const readyToPublishChanged =
     parkWinterReadyToPublish !== null &&
     typeof parkWinterReadyToPublish !== "undefined" &&
     winterSeason.readyToPublish !== parkWinterReadyToPublish;
 
   // Only touch status/readyToPublish when something changed, so repeated runs
-  // (e.g. cron) don't move published seasons back to approved.
-  if (!rangesChanged && !readinessChanged) {
+  // (e.g. the cron task) don't move published seasons back to approved.
+  if (!rangesChanged && !readyToPublishChanged) {
     return;
   }
 
@@ -566,6 +567,8 @@ async function syncFeatureWinterDatesOnParkAreaSeason(
     transaction,
   });
 
+  // Winter fee dates in a ParkArea season belong to its Features,
+  // so remove any rows on the ParkArea's own dateable
   if (parkAreaDateableId) {
     const deletedCount = await DateRange.destroy({
       where: {
@@ -700,7 +703,7 @@ async function deleteStaleWinterFeeRanges({
       }
 
       // Keep placeholders that createWinterSeasons would just re-add,
-      // so repeated cron runs don't create and delete the same row
+      // so repeated cron task runs don't create and delete the same row
       const isPlaceholder = !range.startDate && !range.endDate;
 
       return !(
@@ -727,8 +730,9 @@ async function deleteStaleWinterFeeRanges({
  * Deletes stale derived Winter fee DateRanges for a Park's Features in one
  * Winter operating year. A Feature's rows are kept only on the season listed
  * for its dateable in keepSeasonIdByDateableId (its current owner season while
- * it still has winter fees). Everything else is stale: Features with the flag
- * turned off, inactive Features, and rows left on a former parent ParkArea.
+ * it still has winter fee dates enabled). Everything else is stale: Features
+ * with winter fee dates disabled, inactive Features, and rows left on a former
+ * parent ParkArea.
  * Park-level (source) Winter fee rows are never deleted.
  * @param {Object} params Clear parameters
  * @param {Park} params.park Park record (needs id and dateableId)
@@ -745,7 +749,8 @@ async function clearDerivedWinterFeeDates({
   keepSeasonIdByDateableId = new Map(),
   transaction = null,
 }) {
-  // All of the Park's Features, regardless of winter flag or active status
+  // All of the Park's Features, whether or not winter fee dates are enabled
+  // or the Feature is active
   const parkFeatures = await Feature.findAll({
     attributes: ["id", "dateableId"],
     where: {
@@ -758,6 +763,7 @@ async function clearDerivedWinterFeeDates({
   });
 
   return await deleteStaleWinterFeeRanges({
+    // Never touch the Park's own (source) Winter fee rows
     dateableIds: parkFeatures
       .map((feature) => feature.dateableId)
       .filter((dateableId) => dateableId !== park.dateableId),
@@ -801,9 +807,21 @@ async function resetToPlaceholder(
 /**
  * Recalculates Feature-level Winter fee dates for a park + operating year.
  * Trigger this on Winter fee or Operation date saves, when a source season
- * leaves approved/published, and from the scheduled cron task.
- * Derived dates that no longer apply (Feature flag off, inactive, Park dates
- * not approved, no approved Operation dates) are cleared or reset to placeholders.
+ * leaves approved or published status, and from the scheduled cron task.
+ *
+ * Steps:
+ * 1. Load the Park's active Features with winter fee dates enabled
+ *    (`hasWinterFeeDates = true`).
+ * 2. Delete derived rows that no longer apply (winter fee dates disabled,
+ *    inactive, or left on a former ParkArea).
+ * 3. If the Park has no approved/published winter season, reset the Features'
+ *    derived dates to placeholders and stop. (A regular-season save then
+ *    retries with the same-year winter season.)
+ * 4. For each Feature: reset to a placeholder when it has no approved
+ *    Operation season, otherwise recalculate from the Park and Operation dates.
+ *
+ * With syncStateOnly, no dates are deleted, reset or recalculated; step 4 only
+ * copies readyToPublish/status to the derived winter seasons.
  * @param {number} seasonId The season being approved/saved
  * @param {Transaction} [transaction] Optional Sequelize transaction
  * @param {Object} [options] Optional propagation controls
@@ -846,7 +864,7 @@ export default async function propagateWinterFeeDates(
 
   const { winterTypeId, operationTypeId } = await getDateTypeIds(transaction);
 
-  // A Park with the winter fee flag off keeps its own winter dates, but they
+  // A Park with winter fee dates disabled keeps its own winter dates, but they
   // aren't a source for derived dates, so treat it as having no winter season.
   const parkWinter =
     park.hasWinterFeeDates === false
@@ -877,14 +895,17 @@ export default async function propagateWinterFeeDates(
     transaction,
   });
 
+  // A state-only sync leaves the dates alone, so it skips the owner season
+  // lookup and the clearing below
   const winterSeasonByPublishableId = syncStateOnly
     ? new Map()
     : await getOwnerWinterSeasons(features, winterOperatingYear, transaction);
 
   if (!syncStateOnly) {
-    // Clear derived dates that no longer apply (flag off, inactive, or left on
-    // a former ParkArea) before recalculating. Only each flagged Feature's
-    // current owner season is kept; it is reconciled below.
+    // Clear derived dates that no longer apply (winter fee dates disabled,
+    // inactive, or left on a former ParkArea) before recalculating. For each
+    // Feature with winter fee dates enabled, only its current owner season is
+    // kept; it is reconciled below.
     const keepSeasonIdByDateableId = new Map();
 
     for (const feature of features) {
@@ -1050,12 +1071,11 @@ export default async function propagateWinterFeeDates(
         transaction,
       );
 
-    // Skip until this Feature has an approved/published REGULAR season.
-    // If the season exists but has no complete Operation dates, we still
-    // proceed so overlaps=[] resets derived Winter fee ranges to a placeholder.
+    // Without an approved/published REGULAR season the derived dates can't be
+    // calculated, so reset any previous dates to a placeholder and skip.
+    // (An approved season with incomplete Operation dates still proceeds:
+    // overlaps=[] resets the ranges to a placeholder below.)
     if (!hasApprovedOperationSeason) {
-      // Without approved Operation dates the derived dates can't be calculated,
-      // so any previous dates are stale.
       await resetToPlaceholder(
         getOwnerWinterSeason(feature, winterSeasonByPublishableId),
         feature.dateableId,
@@ -1178,12 +1198,13 @@ export default async function propagateWinterFeeDates(
 }
 
 /**
- * Clears derived Feature Winter fee dates for Parks whose hasWinterFeeDates
- * flag is off. Normal propagation only runs for flagged Parks, so this catches
- * Features left behind when a Park's flag is turned off in Strapi.
- * Runs as a single batch across all unflagged Parks so it stays cheap on every
- * cron run. Empty placeholders for flagged, active Features are kept because
- * createWinterSeasons re-adds them on each run.
+ * Clears derived Feature Winter fee dates for "unflagged" Parks: Parks with
+ * winter fee dates disabled (`hasWinterFeeDates = false`). Normal propagation
+ * only runs for Parks with winter fee dates enabled, so this catches Features
+ * left behind when a Park's winter fee dates are turned off in Strapi.
+ * Handles all of these Parks at once. Empty placeholders for active Features
+ * with winter fee dates enabled are kept because createWinterSeasons re-adds
+ * them on each run.
  * The Parks' own Winter fee dates and seasons are left untouched.
  * @param {number} operatingYear Winter operating year to clear
  * @param {Transaction} [transaction] Optional Sequelize transaction
@@ -1195,7 +1216,7 @@ export async function clearWinterFeeDatesForUnflaggedParks(
 ) {
   const { winterTypeId } = await getDateTypeIds(transaction);
 
-  // One query for every Feature in a Park with the flag off
+  // Every Feature in a Park with winter fee dates disabled
   const features = await Feature.findAll({
     attributes: ["id", "dateableId", "hasWinterFeeDates", "active"],
     where: {
