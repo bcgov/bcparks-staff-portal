@@ -1,6 +1,6 @@
 # Crunchy Postgres backup and restore (Staff Portal)
 
-Runbooks for checking and restoring the Staff Portal database in any environment installed from `helm/crunchy-postgres`. bcparks.ca uses a copy of the same chart, and the same steps work there with its own names.
+Runbooks for checking and restoring the Staff Portal database in any environment installed from `infrastructure/helm/crunchy-postgres`. bcparks.ca uses a copy of the same chart, and the same steps work there with its own names.
 
 Each runbook is self-contained: pick the one for your task and copy the commands from top to bottom.
 
@@ -44,7 +44,7 @@ Linked from other runbooks when needed: [Clear leftover config](clear-leftover-c
 - Schedules (UTC): repo1 full at 08:00 and incrementals every 4h from 00:00; repo2 full at 09:00 and incrementals every 4h from 01:00.
 - S3 keys are in Vault at `<env>/s3-pgbackrest`, copied into the `s3-pgbackrest` secret.
 
-Everything runs from a terminal on your workstation, in bash or zsh, with `oc` and `jq`. Commands that run inside a pod use `oc exec`. Rebuild from S3 also needs Helm 4 and its plugins (see [Prerequisite](../../helm/README.md#prerequisite) in the deployment README).
+Everything runs from a terminal on your workstation, in bash or zsh, with `oc` and `jq`. Commands that run inside a pod use `oc exec`. Rebuild from S3 also needs Helm 4 and its plugins (see [Prerequisites](../../infrastructure/helm/PREREQUISITES.md)).
 
 ## Rehearsal log
 
@@ -58,4 +58,4 @@ Everything runs from a terminal on your workstation, in bash or zsh, with `oc` a
 
 - [pgBackRest](https://pgbackrest.org/)
 - [Crunchy PGO disaster recovery](https://access.crunchydata.com/documentation/postgres-operator/latest/tutorials/backups-disaster-recovery/disaster-recovery)
-- Chart README: `helm/crunchy-postgres/README.md`
+- Chart README: `infrastructure/helm/crunchy-postgres/README.md`
