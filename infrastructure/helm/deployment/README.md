@@ -198,7 +198,7 @@ helm secrets --evaluate-templates -n a7dd13-test upgrade training . -f values-tr
 ## Teardown
 
 > [!CAUTION]
-> `uninstall` removes every resource the chart created, except secrets and PVCs.
+> `uninstall` removes every resource the chart created, except the secrets created by Helm hooks (Strapi token and AdminJS). The Vault-managed secret is removed; the next install recreates it from Vault.
 >
 > There are deliberately no copy-and-paste commands here. Type the command yourself, using the namespace and release from the table:
 >
