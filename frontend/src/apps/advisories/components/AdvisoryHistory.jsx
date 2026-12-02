@@ -29,7 +29,7 @@ export default function AdvisoryHistory({
     if (auth.isAuthenticated && !auth.isLoading && advisoryNumber) {
       cmsGet(`public-advisory-audits/history/${advisoryNumber}`, {}, "")
         .then((advisories) => {
-          // Share the raw revisions with the parent (e.g. for the "First posted" header)
+          // Share the raw revisions with the parent (e.g. for the "First published" header)
           onHistoryLoaded?.(advisories ?? []);
 
           const advisoriesHistory = [];

@@ -31,7 +31,7 @@ import SummaryActionButton from "@/apps/advisories/components/SummaryActionButto
 import useAccess from "@/hooks/useAccess";
 import useAdvisoryMarkReviewed from "@/apps/advisories/hooks/useAdvisoryMarkReviewed";
 import useAdvisoryUnpublish from "@/apps/advisories/hooks/useAdvisoryUnpublish";
-import getFirstPosted from "@/apps/advisories/utils/getFirstPosted";
+import getFirstPublished from "@/apps/advisories/utils/getFirstPublished";
 
 export default function AdvisorySummary() {
   const { cmsData, setCmsData } = useContext(CmsDataContext);
@@ -346,16 +346,16 @@ export default function AdvisorySummary() {
     );
   }, [advisory.modifiedDate, advisory.modifiedByName, buildTimestampString]);
 
-  // Formatted string for "First posted..." timestamp, if it was ever published
-  const firstPostedString = useMemo(() => {
-    const firstPosted = getFirstPosted(advisoryRevisions);
+  // Formatted string for "First published..." timestamp, if it was ever published
+  const firstPublishedString = useMemo(() => {
+    const firstPublished = getFirstPublished(advisoryRevisions);
 
-    if (!firstPosted) return null;
+    if (!firstPublished) return null;
 
     return buildTimestampString(
-      "First posted",
-      firstPosted.actorName,
-      firstPosted.date,
+      "First published",
+      firstPublished.actorName,
+      firstPublished.date,
     );
   }, [advisoryRevisions, buildTimestampString]);
 
@@ -479,9 +479,9 @@ export default function AdvisorySummary() {
                             </p>
                           )}
 
-                          {firstPostedString && (
+                          {firstPublishedString && (
                             <p className="text-secondary-grey">
-                              {firstPostedString}
+                              {firstPublishedString}
                             </p>
                           )}
                         </div>
