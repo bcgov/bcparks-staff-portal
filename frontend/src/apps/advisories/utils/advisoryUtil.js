@@ -1,15 +1,25 @@
-import moment from "moment";
+import { format, isAfter, isBefore, parseISO } from "date-fns";
 import {
   addProtectedAreas,
   addProtectedAreasFromArea,
 } from "@/utils/cms/locationUtil";
 
+/**
+ * Checks whether the current time is outside of business hours.
+ * @param {Object} businessHours Business hours with startTime/endTime ("HH:mm:ss")
+ * and a boolean for each day of the week (e.g. `monday`)
+ * @returns {boolean} True if today is not a business day or the time is outside business hours
+ */
 export function calculateAfterHours(businessHours) {
-  const currentDate = moment().format("YYYY-MM-DD");
-  const currentDay = moment().format("dddd");
-  const businessStartTime = moment(`${currentDate} ${businessHours.startTime}`);
-  const businessEndTime = moment(`${currentDate} ${businessHours.endTime}`);
-  const businessHour = moment().isBetween(businessStartTime, businessEndTime);
+  const now = new Date();
+  const currentDate = format(now, "yyyy-MM-dd");
+  const currentDay = format(now, "EEEE");
+  const businessStartTime = parseISO(
+    `${currentDate}T${businessHours.startTime}`,
+  );
+  const businessEndTime = parseISO(`${currentDate}T${businessHours.endTime}`);
+  const businessHour =
+    isAfter(now, businessStartTime) && isBefore(now, businessEndTime);
 
   if (!businessHours[currentDay.toLowerCase()] || !businessHour) {
     return true;

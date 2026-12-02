@@ -7,7 +7,6 @@ import { useAuth } from "react-oidc-context";
 import useCms from "@/hooks/useCms";
 import { Button } from "@/components/Button";
 import { Accordion, Form, Tab, Tabs } from "react-bootstrap";
-import moment from "moment";
 import SwitchButton from "@/apps/activities-facilities/components/SwitchButton";
 import HTMLArea from "@/apps/activities-facilities/components/HTMLArea";
 import qs from "qs";
@@ -304,7 +303,7 @@ export default function ParkInfo() {
         isActivityOpen: activity.isActivityOpen,
         isActive: activity.isActive,
         modifiedByName: auth.user?.profile?.name,
-        modifiedDate: moment().toISOString(),
+        modifiedDate: new Date().toISOString(),
         protectedArea: activity.protectedArea?.documentId,
         site: activity.site?.documentId,
         activityType: activity.activityType?.documentId,
@@ -431,7 +430,7 @@ export default function ParkInfo() {
         isFacilityOpen: facility.isFacilityOpen,
         isActive: facility.isActive,
         modifiedByName: auth.user?.profile?.name,
-        modifiedDate: moment().toISOString(),
+        modifiedDate: new Date().toISOString(),
         protectedArea: facility.protectedArea?.documentId,
         site: facility.site?.documentId,
         facilityType: facility.facilityType?.documentId,
@@ -564,7 +563,7 @@ export default function ParkInfo() {
         isCampingOpen: campingType.isCampingOpen,
         isActive: campingType.isActive,
         modifiedByName: auth.user?.profile?.name,
-        modifiedDate: moment().toISOString(),
+        modifiedDate: new Date().toISOString(),
         protectedArea: campingType.protectedArea?.documentId,
         site: campingType.site?.documentId,
         campingType: campingType.campingType?.documentId,

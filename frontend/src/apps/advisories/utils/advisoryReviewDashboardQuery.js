@@ -1,12 +1,13 @@
-import moment from "moment";
+import { addDays } from "date-fns";
 
 export default function buildReviewFilter({ isReviewDashboard }) {
   if (!isReviewDashboard) {
     return [];
   }
 
-  const now = moment().toISOString();
-  const oneWeekFromNow = moment().add(7, "days").toISOString();
+  const currentDate = new Date();
+  const now = currentDate.toISOString();
+  const oneWeekFromNow = addDays(currentDate, 7).toISOString();
 
   return [
     {

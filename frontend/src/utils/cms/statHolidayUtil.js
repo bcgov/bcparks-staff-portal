@@ -1,10 +1,10 @@
-import moment from "moment";
+import { isSameDay, isSameYear, parseISO } from "date-fns";
 import { cmsAxios, axios } from "@/utils/cms/axiosConfig";
 import getEnv from "@/config/getEnv";
 
 export function calculateStatHoliday(statData) {
   for (const hol of statData.province.holidays) {
-    if (moment(hol.date).isSame(Date.now(), "day")) {
+    if (isSameDay(parseISO(hol.date), Date.now())) {
       return true;
     }
   }
@@ -13,7 +13,7 @@ export function calculateStatHoliday(statData) {
 
 function isLatestStatutoryHolidayList(statData) {
   for (const hol of statData.province.holidays) {
-    if (!moment(hol.date).isSame(Date.now(), "year")) {
+    if (!isSameYear(parseISO(hol.date), Date.now())) {
       return false;
     }
   }

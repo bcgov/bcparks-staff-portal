@@ -1,4 +1,4 @@
-import { format, parse } from "date-fns";
+import { format, isValid, parse, parseISO } from "date-fns";
 import { tz } from "@date-fns/tz";
 
 // Month, day, year
@@ -60,6 +60,20 @@ export function formatPreviousDateRange(dateRange) {
   const endDate = formatDateShortWithYear(dateRange.endDate);
 
   return `${startDate} – ${endDate}`;
+}
+
+/**
+ * Converts a Date or ISO date string to a valid Date object.
+ * Date-only strings (e.g. "2026-05-01") are parsed as local midnight.
+ * @param {Date|string|null|undefined} value Date object or ISO date string
+ * @returns {Date|null} Date object, or null if the value is blank or invalid
+ */
+export function toValidDate(value) {
+  if (!value) return null;
+
+  const date = typeof value === "string" ? parseISO(value) : value;
+
+  return isValid(date) ? date : null;
 }
 
 // used to properly compare paths

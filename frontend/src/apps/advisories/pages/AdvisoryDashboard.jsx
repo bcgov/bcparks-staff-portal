@@ -33,7 +33,7 @@ import DataTable from "@/components/DataTable";
 import PageLayout from "@/components/PageLayout";
 import StatusBadge from "@/components/StatusBadge";
 import FilterStatus from "@/apps/advisories/components/FilterStatus";
-import moment from "moment";
+import { format, parseISO } from "date-fns";
 import { Loader } from "@/components/Loader";
 import Form from "react-bootstrap/Form";
 import OverlayTrigger from "react-bootstrap/OverlayTrigger";
@@ -1093,7 +1093,7 @@ export default function AdvisoryDashboard({
                       hasUpdatedStatus,
                   })}
                 >
-                  {moment(rowData.modifiedDate).format("YYYY/MM/DD")}
+                  {format(parseISO(rowData.modifiedDate), "yyyy/MM/dd")}
                 </span>
               </span>
             );
@@ -1107,7 +1107,7 @@ export default function AdvisoryDashboard({
         title: "Posting date",
         render(rowData) {
           if (rowData.advisoryDate) {
-            return moment(rowData.advisoryDate).format("YYYY/MM/DD");
+            return format(parseISO(rowData.advisoryDate), "yyyy/MM/dd");
           }
 
           return null;
@@ -1139,7 +1139,7 @@ export default function AdvisoryDashboard({
                             hasEndedStatus,
                         })}
                       >
-                        {moment(rowData.endDate).format("YYYY/MM/DD")}
+                        {format(parseISO(rowData.endDate), "yyyy/MM/dd")}
                       </span>
                     </span>
                   );
@@ -1192,7 +1192,7 @@ export default function AdvisoryDashboard({
                       hasExpiringStatus && !hasExpiredStatus,
                   })}
                 >
-                  {moment(rowData.expiryDate).format("YYYY/MM/DD")}
+                  {format(parseISO(rowData.expiryDate), "yyyy/MM/dd")}
                 </span>
               </span>
             );
