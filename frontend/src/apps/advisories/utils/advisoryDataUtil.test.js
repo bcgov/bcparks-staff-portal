@@ -1,3 +1,4 @@
+import process from "node:process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { updatePublicAdvisories } from "./advisoryDataUtil.js";
 import { REVIEW_STATUS } from "@/apps/advisories/constants/reviewStatus";
@@ -101,5 +102,30 @@ describe("updatePublicAdvisories review statuses", () => {
 
     expect(expired.expired).toBe("Y");
     expect(current.expired).toBe("N");
+  });
+});
+
+describe("updatePublicAdvisories expiring cutoff", () => {
+  const originalTimeZone = process.env.TZ;
+
+  beforeEach(() => {
+    // London starts daylight saving time on 2027-03-28, inside the one-week window
+    process.env.TZ = "Europe/London";
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-03-25T18:00:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    process.env.TZ = originalTimeZone;
+  });
+
+  it("uses BC time for the one-week cutoff, regardless of the browser's timezone", () => {
+    expect(
+      getReviewStatuses({ expiryDate: "2027-04-01T17:30:00.000Z" }),
+    ).toEqual([REVIEW_STATUS.EXPIRING]);
+    expect(
+      getReviewStatuses({ expiryDate: "2027-04-01T18:00:01.000Z" }),
+    ).toEqual([]);
   });
 });

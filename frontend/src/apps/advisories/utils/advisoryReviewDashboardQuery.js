@@ -1,4 +1,5 @@
 import { addDays } from "date-fns";
+import { BC_TIME_ZONE } from "@/utils";
 
 export default function buildReviewFilter({ isReviewDashboard }) {
   if (!isReviewDashboard) {
@@ -7,7 +8,11 @@ export default function buildReviewFilter({ isReviewDashboard }) {
 
   const currentDate = new Date();
   const now = currentDate.toISOString();
-  const oneWeekFromNow = addDays(currentDate, 7).toISOString();
+  // Add days in BC time, so a DST change in the browser's timezone doesn't shift the cutoff.
+  // Convert back to a plain Date so the query keeps the UTC ("Z") ISO format.
+  const oneWeekFromNow = new Date(
+    addDays(currentDate, 7, { in: BC_TIME_ZONE }),
+  ).toISOString();
 
   return [
     {

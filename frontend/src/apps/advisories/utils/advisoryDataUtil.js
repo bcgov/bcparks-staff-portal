@@ -1,12 +1,13 @@
 import { addDays, isAfter, isWithinInterval } from "date-fns";
-import { toValidDate } from "@/utils";
+import { BC_TIME_ZONE, toValidDate } from "@/utils";
 import { REVIEW_STATUS } from "@/apps/advisories/constants/reviewStatus";
 
 const oneWeekDays = 7;
 
 function buildAdvisoryReviewStatuses(publicAdvisory, now) {
   const reviewStatuses = [];
-  const oneWeekFromNow = addDays(now, oneWeekDays);
+  // Add days in BC time, so a DST change in the browser's timezone doesn't shift the cutoff
+  const oneWeekFromNow = addDays(now, oneWeekDays, { in: BC_TIME_ZONE });
 
   const endDate = toValidDate(publicAdvisory.endDate);
   const expiryDate = toValidDate(publicAdvisory.expiryDate);

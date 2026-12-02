@@ -7,6 +7,13 @@ const DATE_FORMAT_DEFAULT = "MMMM d, yyyy";
 const DATE_FORMAT_SHORT = "EEE, MMM d";
 const DATE_FORMAT_SHORT_WITH_YEAR = "EEE, MMM d, yyyy";
 
+/**
+ * date-fns timezone context for BC time, for use as the `in` option.
+ * Uses a fixed UTC-7 offset (BC's permanent daylight time) instead of "America/Vancouver",
+ * because browsers with tz data older than 2026b would still use UTC-8 for BC winter times.
+ */
+export const BC_TIME_ZONE = tz("-07:00");
+
 export function formatDate(date) {
   return format(date, DATE_FORMAT_DEFAULT);
 }
@@ -142,11 +149,10 @@ export function updateDateRangeAnnualsArray(annuals, updatedAnnual) {
 
 /**
  * Formats when an error happened for error page messages, e.g. "2026-11-17 11:22:58 AM PCT".
- * Uses a fixed UTC-7 offset (BC's permanent daylight time) instead of "America/Vancouver",
- * because browsers with tz data older than 2026b would still show BC winter times at UTC-8.
+ * Uses BC time (fixed UTC-7), regardless of the browser's timezone.
  * @param {Date} date When the error happened
  * @returns {string} Formatted time with the "PCT" label
  */
 export function formatServerErrorTimestamp(date) {
-  return `${format(date, "yyyy-MM-dd h:mm:ss a", { in: tz("-07:00") })} PCT`;
+  return `${format(date, "yyyy-MM-dd h:mm:ss a", { in: BC_TIME_ZONE })} PCT`;
 }
