@@ -11,15 +11,15 @@ Use this for a real rebuild or for a rehearsal. The steps that are only for a re
 **You need:**
 
 - `oc` logged in (in the OpenShift web console, your name in the top right → **Copy login command**), and `jq`.
-- Helm 4 and the helm-secrets plugins. See [Prerequisite](../../helm/README.md#prerequisite) in the deployment README.
+- Helm 4 and the helm-secrets plugins. See [Prerequisites](../../infrastructure/helm/PREREQUISITES.md).
 - A checkout of bcparks-staff-portal.
 
 ## 1. Go to the chart directory
 
-Run every step from `helm/crunchy-postgres` in your bcparks-staff-portal checkout, because the Helm steps use the chart and values files there.
+Run every step from `infrastructure/helm/crunchy-postgres` in your bcparks-staff-portal checkout, because the Helm steps use the chart and values files there.
 
 ```sh
-cd <your-checkout>/helm/crunchy-postgres
+cd <your-checkout>/infrastructure/helm/crunchy-postgres
 ```
 
 ## 2. Set the variables
@@ -72,7 +72,7 @@ Run it again until it prints `No resources found`.
 oc -n $NS get secret s3-pgbackrest
 ```
 
-The secret is listed. If it isn't, recreate it from Vault (see "S3 backup secret" in `helm/crunchy-postgres/README.md`), then run this check again.
+The secret is listed. If it isn't, recreate it from Vault (see "S3 backup secret" in `infrastructure/helm/crunchy-postgres/README.md`), then run this check again.
 
 ## 5. Install the chart with `dataSource` enabled
 

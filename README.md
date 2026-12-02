@@ -11,7 +11,7 @@ This project consists of a REST API server in `backend/` and a React JS frontend
 
 The `access-status` and `activities-facilities` apps in `frontend/src/apps/` are legacy code from the original 2021 project. They are not actively maintained, so you can ignore them.
 
-Openshift Helm charts are located in `helm/`.
+Openshift Helm charts are located in `infrastructure/helm/`.
 
 ## Requirements
 

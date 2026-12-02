@@ -32,4 +32,4 @@ npm run cron-task
 ```
 
 The job is also run automatically by the OpenShift CronJob defined in
-`helm/deployment/templates/cron/staff-portal-cronjob.yaml`.
+`infrastructure/helm/deployment/templates/cron/staff-portal-cronjob.yaml`.
