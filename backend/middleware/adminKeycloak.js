@@ -4,7 +4,7 @@
 import crypto from "node:crypto";
 import axios from "axios";
 import asyncHandler from "express-async-handler";
-import { checkJwtFromToken } from "./checkJwt.js";
+import { verifyAccessToken } from "./checkJwt.js";
 import { getRolesFromAuth } from "../utils/checkUserRoles.js";
 import { ADMINJS_DEVELOPER, ADMINJS_EDITOR } from "../constants/userRoles.js";
 
@@ -38,21 +38,8 @@ function randomToken() {
 }
 
 /**
- * Runs an Express middleware and resolves when it calls next().
- * @param {Function} middleware Express middleware
- * @param {Object} req Express request object
- * @param {Object} res Express response object
- * @returns {Promise<void>} Rejects with the error the middleware passed to next()
- */
-function runMiddleware(middleware, req, res) {
-  return new Promise((resolve, reject) => {
-    middleware(req, res, (err) => (err ? reject(err) : resolve()));
-  });
-}
-
-/**
  * Builds the AdminJS user from verified Keycloak token claims.
- * @param {Object} auth Decoded access token claims (from checkJwtFromToken)
+ * @param {Object} auth Decoded access token claims (from verifyAccessToken)
  * @returns {Object|null} AdminJS user, or null if the user has no AdminJS role
  */
 export function getAdminUserFromAuth(auth) {
@@ -150,6 +137,8 @@ export function addKeycloakLoginRoutes(router, admin) {
         return renderLoginError(res, 401, "keycloakLoginExpired");
       }
 
+      let auth;
+
       try {
         /* eslint-disable camelcase -- OAuth parameter names */
         const { data } = await axios.post(
@@ -164,8 +153,7 @@ export function addKeycloakLoginRoutes(router, admin) {
         );
         /* eslint-enable camelcase -- end of OAuth parameters */
 
-        req.keycloakAccessToken = data.access_token;
-        await runMiddleware(checkJwtFromToken, req, res);
+        auth = await verifyAccessToken(data.access_token);
       } catch (err) {
         // Log the reason only; never log tokens or codes
         console.error("AdminJS Keycloak token verification failed:", {
@@ -175,7 +163,7 @@ export function addKeycloakLoginRoutes(router, admin) {
         return renderLoginError(res, 401, "keycloakTokenInvalid");
       }
 
-      const adminUser = getAdminUserFromAuth(req.auth);
+      const adminUser = getAdminUserFromAuth(auth);
 
       if (!adminUser) {
         return renderLoginError(res, 403, "keycloakNoAdminRole");

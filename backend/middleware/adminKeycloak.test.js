@@ -17,13 +17,12 @@ vi.mock("axios", async (importOriginal) => {
   return { ...actual, default: Object.assign(actual.default, { post }) };
 });
 
-// Stand in for the JWKS-backed verifier: set req.auth like express-jwt does
+// Stand in for the JWKS-backed verifier: resolve with the test claims
 vi.mock("./checkJwt.js", () => ({
-  checkJwtFromToken(req, res, next) {
-    if (!tokenClaims) return next(new Error("invalid token"));
+  async verifyAccessToken() {
+    if (!tokenClaims) throw new Error("invalid token");
 
-    req.auth = tokenClaims;
-    return next();
+    return tokenClaims;
   },
 }));
 
