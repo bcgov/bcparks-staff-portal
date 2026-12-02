@@ -1,0 +1,23 @@
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: a7dd13-sysdigteam
+objects:
+  - apiVersion: ops.gov.bc.ca/v1alpha1
+    kind: SysdigTeam
+    metadata:
+      name: a7dd13-sysdigteam
+    spec:
+      team:
+        description: bcparks staff portal sysdig team
+        users:
+          - name: mike@oxd.com
+            role: ROLE_TEAM_MANAGER
+          - name: robert.fiddler@gov.bc.ca
+            role: ROLE_TEAM_MANAGER
+          - name: rex.turgano@gov.bc.ca
+            role: ROLE_TEAM_MANAGER
+          - name: ayumi@oxd.com
+            role: ROLE_TEAM_EDIT
+          - name: duncan@oxd.com
+            role: ROLE_TEAM_EDIT
