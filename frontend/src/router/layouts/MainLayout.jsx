@@ -1,7 +1,7 @@
-import { useMemo, useState, useEffect, useRef } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { Link, Outlet } from "react-router-dom";
 import classNames from "classnames";
-import { useMediaQuery, useResizeObserver } from "usehooks-ts";
+import { useMediaQuery } from "usehooks-ts";
 import "./MainLayout.scss";
 import useAccess from "@/hooks/useAccess";
 import { useApiGet } from "@/hooks/useApi";
@@ -30,14 +30,6 @@ export default function MainLayout() {
 
   // Show the side nav if it fits on screen, otherwise use the touch menu
   const showSidebar = useMediaQuery(SIDEBAR_MEDIA_QUERY);
-
-  // Measure the test environment banner, which sticks below the header with
-  // the side nav. Its height changes when the text wraps.
-  const testBannerRef = useRef(null);
-  const { height: testBannerHeight = 0 } = useResizeObserver({
-    ref: testBannerRef,
-    box: "border-box",
-  });
 
   const userName = useMemo(() => {
     if (!isAuthenticated || userDetails.loading || userDetails.error) return "";
@@ -89,7 +81,6 @@ export default function MainLayout() {
           className={classNames("layout main", {
             "has-sidebar": isAuthenticated && showSidebar,
           })}
-          style={{ "--test-banner-height": `${testBannerHeight}px` }}
         >
           <header className="bcparks-global navbar navbar-dark px-3 d-flex align-items-center container-fluid py-1 bg-primary-nav">
             <HeaderTitle />
@@ -130,7 +121,7 @@ export default function MainLayout() {
             />
           )}
 
-          <TestEnvBanner ref={testBannerRef} />
+          <TestEnvBanner />
 
           <main className="p-0 d-flex flex-column flex-md-row">
             {/* Authenticated user with roles: show sidebar and main content */}
