@@ -152,7 +152,12 @@ export default function AreaSeasonForm({
   featureDateTypesByFeatureId,
   approver,
 }) {
-  const { setData, addDeletedDateRangeId } = useContext(DataContext);
+  const {
+    setData,
+    addDeletedDateRangeId,
+    isDateRangeChanged,
+    isDateRangeAnnualChanged,
+  } = useContext(DataContext);
 
   const parkArea = season.parkArea;
   const dateRangeAnnuals = season.dateRangeAnnuals || [];
@@ -219,11 +224,16 @@ export default function AreaSeasonForm({
         dateObj,
       );
 
-      // Set the changed flag for the date range in the current season data object
+      // Set the changed flag, or clear it if the dates match the saved ones again
+      const updatedDateRange = lodashGet(updatedData, [
+        "current",
+        ...dateRangePath,
+      ]);
+
       return lodashSet(
         updatedData,
         ["current", ...dateRangePath, "changed"],
-        true,
+        isDateRangeChanged(updatedDateRange),
       );
     });
   }
@@ -301,6 +311,7 @@ export default function AreaSeasonForm({
       updatedData.current.dateRangeAnnuals = updateDateRangeAnnualsArray(
         updatedData.current.dateRangeAnnuals,
         updatedAnnual,
+        isDateRangeAnnualChanged,
       );
       return updatedData;
     });
@@ -494,11 +505,17 @@ export default function AreaSeasonForm({
           dateObj,
         );
 
-        // Set the changed flag for the date range in the current season data object
-        return lodashSet(updatedData, [...dateRangePath, "changed"], true);
+        // Set the changed flag, or clear it if the dates match the saved ones again
+        const updatedDateRange = lodashGet(updatedData, dateRangePath);
+
+        return lodashSet(
+          updatedData,
+          [...dateRangePath, "changed"],
+          isDateRangeChanged(updatedDateRange),
+        );
       });
     },
-    [setData, season.parkArea.features],
+    [setData, season.parkArea.features, isDateRangeChanged],
   );
 
   return (
