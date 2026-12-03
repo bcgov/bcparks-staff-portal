@@ -857,24 +857,36 @@ router.post(
         isWinterSeason,
       });
 
-      // Recalculate feature-level Winter fee dates only on approved saves.
-      // This avoids recalculation during draft/requested/pending-review saves.
-      // Also recalculate when Winter season readyToPublish changes while approved,
-      // so derived feature/parkArea Winter seasons inherit the park value.
-      // Intentionally exclude approved -> published-only transitions.
+      // A season moving out of approved or published status (e.g. back to draft
+      // for edits) makes its derived Winter fee dates stale, so propagate to clear them.
+      const leftApprovedStatus =
+        [STATUS.APPROVED, STATUS.PUBLISHED].includes(season.status) &&
+        ![STATUS.APPROVED, STATUS.PUBLISHED].includes(newStatus);
+
+      // When only an approved Winter season's readyToPublish changed, the dates
+      // are unchanged, so just copy the value to the derived Winter seasons.
+      // A season leaving approved status needs the full propagation to clear its
+      // derived dates instead.
       const shouldSyncStateOnly =
         isWinterSeason &&
         readyToPublishChanged &&
         !operationDateChanged &&
         !winterFeeDateChanged &&
-        season.status === STATUS.APPROVED;
+        season.status === STATUS.APPROVED &&
+        !leftApprovedStatus;
 
+      // Propagate when a season leaves approved or published status (to clear
+      // derived dates), or on approved saves where dates, status or Winter
+      // readyToPublish changed (so derived seasons inherit the Park values).
+      // Other draft/requested/pending-review saves and approved -> published
+      // transitions don't propagate.
       if (
-        newStatus === STATUS.APPROVED &&
-        (operationDateChanged ||
-          winterFeeDateChanged ||
-          season.status !== STATUS.APPROVED ||
-          (isWinterSeason && readyToPublishChanged))
+        leftApprovedStatus ||
+        (newStatus === STATUS.APPROVED &&
+          (operationDateChanged ||
+            winterFeeDateChanged ||
+            season.status !== STATUS.APPROVED ||
+            (isWinterSeason && readyToPublishChanged)))
       ) {
         const result = await propagateWinterFeeDates(season.id, transaction, {
           syncStateOnly: shouldSyncStateOnly,
