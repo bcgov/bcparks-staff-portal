@@ -16,7 +16,7 @@ vi.mock("jwks-rsa", () => ({
 }));
 
 process.env.JWT_ISSUER = ISSUER;
-const { default: checkJwt } = await import("./checkJwt.js");
+const { default: checkJwt, verifyAccessToken } = await import("./checkJwt.js");
 
 /**
  * Encodes a JWT header or payload.
@@ -95,5 +95,21 @@ describe("checkJwt", () => {
     );
 
     expect(err.status).toBe(401);
+  });
+});
+
+describe("verifyAccessToken", () => {
+  it("returns the claims of a valid token", async () => {
+    const claims = await verifyAccessToken(signToken({}));
+
+    expect(claims.sub).toBe("user");
+  });
+
+  it("rejects an expired token", async () => {
+    const expired = Math.floor(Date.now() / 1000) - 3600;
+
+    await expect(
+      verifyAccessToken(signToken({ exp: expired })),
+    ).rejects.toThrow("jwt expired");
   });
 });
