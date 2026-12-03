@@ -1,4 +1,5 @@
 import { expressjwt } from "express-jwt";
+import jwt from "jsonwebtoken";
 import jwksRsa from "jwks-rsa";
 
 const jwtOptions = {
@@ -29,12 +30,21 @@ const jwtOptions = {
 
 const jwtMiddleware = expressjwt(jwtOptions);
 
-// Validates a token the server fetched itself (e.g. during the AdminJS
-// Keycloak login) instead of one from the Authorization header
-export const checkJwtFromToken = expressjwt({
-  ...jwtOptions,
-  getToken: (req) => req.keycloakAccessToken,
-});
+/**
+ * Verifies a token the server fetched itself (e.g. during the AdminJS Keycloak
+ * login) instead of one from the Authorization header. Uses the same key
+ * lookup and verify options as express-jwt, but always rejects expired tokens.
+ * @param {string} token Access token (JWT)
+ * @returns {Promise<Object>} Decoded token claims
+ */
+export async function verifyAccessToken(token) {
+  const key = await jwtOptions.secret(
+    null,
+    jwt.decode(token, { complete: true }),
+  );
+
+  return jwt.verify(token, key, jwtOptions);
+}
 
 // Wrapper to handle JWT validation errors and return 401 status
 export default function checkJwt(req, res, next) {
