@@ -45,7 +45,7 @@ The script stops if the token isn't for `a7dd13-team`, and skips any alert whose
 | Staff Portal: No full backup in 26 hours | 10m | High |
 | Staff Portal: Storage over 80% full | 10m | Medium |
 | Staff Portal: No incremental backup in 9 hours | 10m | Medium |
-| Staff Portal: Full backup history missing | 1h | High |
+| Staff Portal: Backup history missing | 1h | High |
 | Staff Portal: Postgres pod not ready | 15m | High |
 
 Every alert uses the `Staff portal email` channel, notifies when resolved and when acknowledged, and re-notifies every day while unresolved.
