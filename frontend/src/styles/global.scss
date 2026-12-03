@@ -104,16 +104,23 @@ header.page-header {
 
 // override bootstrap theme's text hover color
 :root {
-  --bs-link-hover-color: var(--surface-color-primary-hover);
+  // BC Design System link hover colour
+  --bs-link-hover-color: var(--surface-color-border-active);
   --bs-btn-hover-color: var(--surface-color-primary-hover);
 }
+
+// match the BC Design System link underline spacing
+a {
+  text-underline-offset: var(--layout-padding-hair);
+}
+
 a:hover {
   text-decoration: underline;
 }
 
 a:hover,
 a:not(.btn):focus {
-  color: var(--surface-color-primary-hover);
+  color: var(--bs-link-hover-color);
 }
 
 // custom bootstrap button style: "text"
