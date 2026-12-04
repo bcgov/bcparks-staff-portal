@@ -1,6 +1,6 @@
-import moment from "moment";
 import { isFuture, isValid as isValidDate, parseISO } from "date-fns";
 import { isEmpty } from "@/utils/appUtil";
+import { toValidDate } from "@/utils";
 
 export function validateOptionalNumber(field) {
   field.setError("");
@@ -70,9 +70,7 @@ export function validateRequiredAffectedResources({
 }
 
 export function validateDate(field) {
-  const date = moment(field.value);
-
-  if (!date.isValid()) {
+  if (!toValidDate(field.value)) {
     field.setError("Enter a valid date");
     return false;
   }

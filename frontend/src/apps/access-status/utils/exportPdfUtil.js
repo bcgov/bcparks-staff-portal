@@ -1,6 +1,6 @@
 import { jsPDF as JsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import moment from "moment";
+import { format } from "date-fns";
 import logo from "@/assets/bc-parks-logo-positive.png";
 
 function loadImage(url) {
@@ -43,7 +43,7 @@ export async function exportPdf(columns, data, reportTitle, exportFilename) {
   }
 
   try {
-    const today = moment(new Date()).format("YYYY-MM-DD");
+    const today = format(new Date(), "yyyy-MM-dd");
     const logoDataUrl = await getLogoDataUrl();
     const unit = "pt";
     const size = "A2";

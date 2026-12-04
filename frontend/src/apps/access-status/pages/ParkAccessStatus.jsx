@@ -5,7 +5,8 @@ import DataTable from "@/components/DataTable";
 import { Loader } from "@/components/Loader";
 import PageLayout from "@/components/PageLayout";
 import { useQuery } from "@tanstack/react-query";
-import moment from "moment";
+import { format } from "date-fns";
+import { toValidDate } from "@/utils";
 import { exportPdf } from "@/apps/access-status/utils/exportPdfUtil";
 import "./ParkAccessStatus.scss";
 
@@ -32,8 +33,10 @@ function exportCsvFile(columns, rows, fileName) {
   URL.revokeObjectURL(url);
 }
 
-function formatDate(date) {
-  return moment(date).isValid() ? moment(date).format("YYYY-MM-DD") : null;
+function formatDate(value) {
+  const date = toValidDate(value);
+
+  return date ? format(date, "yyyy-MM-dd") : null;
 }
 async function fetchParkAccessStatus() {
   const response = await cmsAxios.get(
@@ -70,9 +73,10 @@ export default function ParkAccessStatus() {
   }
 
   const title = "Park Access Status";
-  const exportFilename = `${title.toLowerCase().replaceAll(" ", "-")}-${moment(
+  const exportFilename = `${title.toLowerCase().replaceAll(" ", "-")}-${format(
     new Date(),
-  ).format("YYYYMMDD")}`;
+    "yyyyMMdd",
+  )}`;
 
   return (
     <PageLayout

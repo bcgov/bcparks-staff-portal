@@ -8,8 +8,7 @@ import {
 } from "react-router-dom";
 import PropTypes from "prop-types";
 import "./Advisory.scss";
-import moment from "moment";
-import "moment-timezone";
+import { parseISO } from "date-fns";
 import { useAuth } from "react-oidc-context";
 import { calculateAfterHours } from "@/apps/advisories/utils/advisoryUtil";
 import AdvisoryForm from "@/apps/advisories/components/AdvisoryForm";
@@ -76,9 +75,7 @@ export default function Advisory({ mode }) {
   const [headline, setHeadline] = useState("");
   const [description, setDescription] = useState("");
   const [isSafetyRelated, setIsSafetyRelated] = useState(null);
-  const [advisoryDate, setAdvisoryDate] = useState(
-    moment().tz("America/Vancouver").toDate(),
-  );
+  const [advisoryDate, setAdvisoryDate] = useState(new Date());
   const [displayAdvisoryDate, setDisplayAdvisoryDate] = useState(true);
   const [startDate, setStartDate] = useState(null);
   const [displayStartDate, setDisplayStartDate] = useState(false);
@@ -100,7 +97,7 @@ export default function Advisory({ mode }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const dataChanged = useRef(false);
   const linksRef = useRef([]);
-  const advisoryDateRef = useRef(moment().tz("America/Vancouver").toDate());
+  const advisoryDateRef = useRef(new Date());
   const [isApprover, setIsApprover] = useState(false);
   const [formError, setFormError] = useState("");
 
@@ -340,41 +337,21 @@ export default function Advisory({ mode }) {
             );
             setNotes(advisoryData.note || "");
             if (advisoryData.advisoryDate) {
-              setAdvisoryDate(
-                moment(advisoryData.advisoryDate)
-                  .tz("America/Vancouver")
-                  .toDate(),
-              );
-              advisoryDateRef.current = moment(advisoryData.advisoryDate)
-                .tz("America/Vancouver")
-                .toDate();
+              setAdvisoryDate(parseISO(advisoryData.advisoryDate));
+              advisoryDateRef.current = parseISO(advisoryData.advisoryDate);
             }
             if (advisoryData.effectiveDate) {
-              setStartDate(
-                moment(advisoryData.effectiveDate)
-                  .tz("America/Vancouver")
-                  .toDate(),
-              );
+              setStartDate(parseISO(advisoryData.effectiveDate));
             }
             if (advisoryData.endDate) {
-              setEndDate(
-                moment(advisoryData.endDate).tz("America/Vancouver").toDate(),
-              );
+              setEndDate(parseISO(advisoryData.endDate));
             }
 
             if (advisoryData.expiryDate) {
-              setExpiryDate(
-                moment(advisoryData.expiryDate)
-                  .tz("America/Vancouver")
-                  .toDate(),
-              );
+              setExpiryDate(parseISO(advisoryData.expiryDate));
             }
             if (advisoryData.updatedDate) {
-              setUpdatedDate(
-                moment(advisoryData.updatedDate)
-                  .tz("America/Vancouver")
-                  .toDate(),
-              );
+              setUpdatedDate(parseISO(advisoryData.updatedDate));
             }
             if (advisoryData.accessStatus) {
               setAccessStatus(advisoryData.accessStatus.documentId);
@@ -1120,8 +1097,8 @@ export default function Advisory({ mode }) {
         listingRank: listingRank ? Number.parseInt(listingRank, 10) : 0,
         note: notes,
         submittedByName,
-        createdDate: moment().toISOString(),
-        modifiedDate: moment().toISOString(),
+        createdDate: new Date().toISOString(),
+        modifiedDate: new Date().toISOString(),
         advisoryDate,
         effectiveDate: startDate,
         endDate,
@@ -1159,13 +1136,13 @@ export default function Advisory({ mode }) {
       // Add the publishing info
       if (status.code === "PUB") {
         newAdvisory.publishedByName = auth.user?.profile?.name;
-        newAdvisory.publishedDate = moment().toISOString();
+        newAdvisory.publishedDate = new Date().toISOString();
       }
 
       // Add the reviewer name and review date if the user is approving an advisory
       if (isApprover && (status.code === "PUB" || status.code === "SCH")) {
         newAdvisory.reviewedByName = auth.user?.profile?.name;
-        newAdvisory.reviewedDate = moment().toISOString();
+        newAdvisory.reviewedDate = new Date().toISOString();
       }
 
       const advisory = await cmsPost(`public-advisory-audits`, {
@@ -1266,7 +1243,7 @@ export default function Advisory({ mode }) {
 
       // Only set modified metadata when actual form data changed
       if (dataChanged.current) {
-        updatedAdvisory.modifiedDate = moment().toISOString();
+        updatedAdvisory.modifiedDate = new Date().toISOString();
         updatedAdvisory.modifiedByName = auth.user?.profile?.name;
         updatedAdvisory.modifiedByRole = getUserAdvisoryRole();
       }
@@ -1274,7 +1251,7 @@ export default function Advisory({ mode }) {
       // Record the publishing info and clear the unpublishing info
       if (status.code === "PUB") {
         updatedAdvisory.publishedByName = auth.user?.profile?.name;
-        updatedAdvisory.publishedDate = moment().toISOString();
+        updatedAdvisory.publishedDate = new Date().toISOString();
       }
 
       // Clear the unpublished info if the advisory is being moved to any other
@@ -1287,7 +1264,7 @@ export default function Advisory({ mode }) {
       // Add the reviewer name and review date if the user is approving an advisory
       if (isApprover && (status.code === "PUB" || status.code === "SCH")) {
         updatedAdvisory.reviewedByName = auth.user?.profile?.name;
-        updatedAdvisory.reviewedDate = moment().toISOString();
+        updatedAdvisory.reviewedDate = new Date().toISOString();
       }
 
       if (
