@@ -149,12 +149,13 @@ async function getParkWinterDateRanges(
         [Op.ne]: null,
       },
     },
+    raw: true,
     transaction,
   });
 
   return {
     season: parkWinterSeason,
-    ranges: consolidateRanges(parkWinterRanges.map((range) => range.toJSON())),
+    ranges: consolidateRanges(parkWinterRanges),
   };
 }
 
@@ -178,7 +179,8 @@ async function getFeatureOperationRanges(
       {
         model: Season,
         as: "season",
-        attributes: ["id"],
+        // Only used to filter by season; no Season fields are needed
+        attributes: [],
         required: true,
         where: {
           operatingYear,
@@ -199,10 +201,11 @@ async function getFeatureOperationRanges(
         [Op.ne]: null,
       },
     },
+    raw: true,
     transaction,
   });
 
-  return consolidateRanges(operationRanges.map((range) => range.toJSON()));
+  return consolidateRanges(operationRanges);
 }
 
 /**
