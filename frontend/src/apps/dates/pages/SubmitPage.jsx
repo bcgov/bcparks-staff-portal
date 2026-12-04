@@ -11,6 +11,7 @@ import PaginationControls from "@/components/PaginationControls";
 import FilterPanel from "@/apps/dates/components/FilterPanel";
 import FilterStatus from "@/apps/dates/components/FilterStatus";
 import FormPanel from "@/apps/dates/components/FormPanel";
+import { ActionButton } from "@/components/ActionButton";
 import useAccess from "@/hooks/useAccess";
 import FlashMessageContext from "@/contexts/FlashMessageContext";
 import * as STATUS from "@/constants/seasonStatus.js";
@@ -575,13 +576,11 @@ function SubmitPage() {
   // "clear filters" button
   function ClearFilters() {
     return (
-      <button
-        type="button"
+      <ActionButton
+        label="Clear filters"
+        variant="link"
         onClick={resetFilters}
-        className="btn text-link text-decoration-underline align-self-end d-block"
-      >
-        Clear filters
-      </button>
+      />
     );
   }
 
