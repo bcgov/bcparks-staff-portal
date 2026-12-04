@@ -1,4 +1,5 @@
 import { quickLinks } from "./shared/navItems";
+import QuickLink from "./QuickLink";
 
 export default function Footer() {
   return (
@@ -6,10 +7,8 @@ export default function Footer() {
       <div className="quick-links d-flex flex-column flex-md-row me-md-4">
         <span>Quick links:</span>
 
-        {quickLinks.map(({ label, href }) => (
-          <a key={label} href={href}>
-            {label}
-          </a>
+        {quickLinks.map((link) => (
+          <QuickLink key={link.label} link={link} />
         ))}
       </div>
     </footer>

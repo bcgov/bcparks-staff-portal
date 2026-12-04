@@ -7,6 +7,20 @@
   // 80px logo + padding + border
   --top-nav-height: 90px;
 
+  // Fixed height of the test environment banner with the side nav.
+  // Fits one line of text, which is centred vertically.
+  --test-banner-height: 1.8rem;
+
+  // Height of the sticky header, plus the test environment banner
+  // where it shows (it isn't rendered in production)
+  --sticky-top-height: var(--top-nav-height);
+
+  &:has(> .test-env-banner) {
+    --sticky-top-height: calc(
+      var(--top-nav-height) + var(--test-banner-height)
+    );
+  }
+
   & > header {
     min-height: var(--top-nav-height);
     flex-wrap: nowrap;
@@ -48,12 +62,29 @@
     height: var(--top-nav-height);
   }
 
-  & > main {
-    flex: 1;
+  &.has-sidebar > .test-env-banner {
+    position: sticky;
+    top: var(--top-nav-height);
+    z-index: 1020; // Bootstrap $zindex-sticky
+    height: var(--test-banner-height);
+
+    // Keep the text on one line so the banner fits its fixed height.
+    // On narrow screens, the end of the text is cut off with an ellipsis.
+    .bcds-Alert-Banner--Container {
+      min-width: 0;
+    }
+
+    .bcds-Alert-Banner--Content {
+      display: block;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
   }
 
-  & > .alert {
-    background-color: var(--support-border-color-danger);
+  & > main {
+    flex: 1;
   }
 
   & > footer {

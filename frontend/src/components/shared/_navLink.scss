@@ -1,18 +1,24 @@
-// Shared nav link styles for the side nav and touch menu
-@mixin portal-nav-link {
+// Shared nav item layout (icon + text) for the side nav and touch menu
+@mixin portal-nav-item {
   display: flex;
   align-items: center;
   gap: var(--layout-margin-small);
-  position: relative;
   color: var(--typography-color-primary);
   line-height: 1.6;
-  text-decoration: none;
 
   .nav-icon {
     flex-shrink: 0;
     width: 1em;
     color: var(--icons-color-info);
   }
+}
+
+// Shared nav link styles for the side nav and touch menu
+@mixin portal-nav-link {
+  @include portal-nav-item;
+
+  position: relative;
+  text-decoration: none;
 
   // Bar on the left, shown on hover and for the selected item
   &:hover::before,

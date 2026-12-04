@@ -5,6 +5,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faUpRightFromSquare } from "@fa-kit/icons/classic/regular";
 import "./TouchMenu.scss";
 import navItems, { quickLinks } from "./shared/navItems";
+import QuickLink from "./QuickLink";
 
 export default function TouchMenu({ show = true, closeMenu, userName }) {
   const { checkAccess, isParkOperator } = useAccess();
@@ -48,23 +49,15 @@ export default function TouchMenu({ show = true, closeMenu, userName }) {
         </div>
 
         <ul className="navbar-nav" aria-label="Quick links">
-          {quickLinks.map(({ label, icon, href, external }) => (
-            <li key={label} className="nav-item">
-              <a
-                className="nav-link"
-                href={href}
+          {quickLinks.map((link) => (
+            <li key={link.label} className="nav-item">
+              <QuickLink
+                link={link}
+                showIcon
+                linkClassName="nav-link"
+                contactClassName="nav-contact"
                 onClick={closeMenu}
-                {...(external && { target: "_blank", rel: "noreferrer" })}
-              >
-                <FontAwesomeIcon icon={icon} className="nav-icon" />
-                {label}
-                {external && (
-                  <FontAwesomeIcon
-                    icon={faUpRightFromSquare}
-                    className="external-icon"
-                  />
-                )}
-              </a>
+              />
             </li>
           ))}
         </ul>

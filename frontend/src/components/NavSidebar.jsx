@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId } from "react";
 import PropTypes from "prop-types";
 import classNames from "classnames";
 import { useLocalStorage } from "usehooks-ts";
@@ -12,6 +12,7 @@ import {
 } from "@fa-kit/icons/classic/regular";
 import useAccess from "@/hooks/useAccess";
 import navItems, { quickLinks } from "./shared/navItems";
+import QuickLink from "./QuickLink";
 import "./NavSidebar.scss";
 
 /**
@@ -43,59 +44,18 @@ NavTooltip.propTypes = {
   children: PropTypes.element.isRequired,
 };
 
-/**
- * Sizes an element to fill the viewport below its current top edge, so it
- * fits on screen at any scroll position (e.g. below the test environment banner).
- * @returns {React.RefObject<HTMLElement>} Ref to attach to the element
- */
-function useFillViewportHeight() {
-  const ref = useRef(null);
-
-  useLayoutEffect(() => {
-    let frame = null;
-
-    function updateHeight() {
-      frame = null;
-      const element = ref.current;
-
-      if (!element) return;
-
-      const top = Math.max(element.getBoundingClientRect().top, 0);
-
-      element.style.height = `${window.innerHeight - top}px`;
-    }
-
-    function scheduleUpdate() {
-      if (frame === null) frame = requestAnimationFrame(updateHeight);
-    }
-
-    updateHeight();
-    window.addEventListener("scroll", scheduleUpdate, { passive: true });
-    window.addEventListener("resize", scheduleUpdate);
-
-    return () => {
-      window.removeEventListener("scroll", scheduleUpdate);
-      window.removeEventListener("resize", scheduleUpdate);
-      if (frame !== null) cancelAnimationFrame(frame);
-    };
-  }, []);
-
-  return ref;
-}
-
 export default function NavSidebar() {
   const { checkAccess, isParkOperator } = useAccess();
   const [collapsed, setCollapsed] = useLocalStorage(
     "navSidebarCollapsed",
     false,
   );
-  const contentRef = useFillViewportHeight();
 
   const toggleLabel = collapsed ? "Expand menu" : "Collapse menu";
 
   return (
     <aside id="portal-nav-sidebar" className={classNames({ collapsed })}>
-      <nav ref={contentRef} className="sidebar-content" aria-label="Main menu">
+      <nav className="sidebar-content" aria-label="Main menu">
         <ul className="nav flex-column">
           {navItems
             .filter(
@@ -141,24 +101,44 @@ export default function NavSidebar() {
           )}
 
           <ul className="nav flex-column" aria-label="Quick links">
-            {quickLinks.map(({ label, icon, href, external }) => (
-              <li key={label} className="nav-item">
-                <NavTooltip label={label} show={collapsed}>
-                  <a
-                    className="nav-link"
-                    href={href}
-                    {...(external && { target: "_blank", rel: "noreferrer" })}
-                  >
-                    <FontAwesomeIcon icon={icon} className="nav-icon" />
-                    <span
-                      className={classNames({ "visually-hidden": collapsed })}
+            {quickLinks.map((link) => {
+              const { label, icon, href, email, external } = link;
+
+              return (
+                <li key={label} className="nav-item">
+                  {email && !collapsed ? (
+                    <QuickLink
+                      link={link}
+                      showIcon
+                      contactClassName="nav-contact"
+                    />
+                  ) : (
+                    <NavTooltip
+                      label={email ? `${label} at ${email}` : label}
+                      show={collapsed}
                     >
-                      {label}
-                    </span>
-                  </a>
-                </NavTooltip>
-              </li>
-            ))}
+                      <a
+                        className="nav-link"
+                        href={href}
+                        {...(external && {
+                          target: "_blank",
+                          rel: "noreferrer",
+                        })}
+                      >
+                        <FontAwesomeIcon icon={icon} className="nav-icon" />
+                        <span
+                          className={classNames({
+                            "visually-hidden": collapsed,
+                          })}
+                        >
+                          {label}
+                        </span>
+                      </a>
+                    </NavTooltip>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
 
