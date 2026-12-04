@@ -1,4 +1,4 @@
-import { Op, col, where as sqlWhere } from "sequelize";
+import { Op } from "sequelize";
 import { Router } from "express";
 import _ from "lodash";
 import sequelize from "../../db/connection.js";
@@ -36,93 +36,18 @@ const router = Router();
 // Functions
 
 /**
- * Builds Sequelize include configuration for Season model with date ranges.
- * @param {number} minYear Minimum operating year to filter seasons by (inclusive)
- * @param {boolean} [required=true] Whether seasons are required in the join
- * @param {string|null} [seasonStatus=null] Optional status filter (e.g., 'published')
- * @returns {Object} Sequelize include config for Season model with nested DateRanges
+ * Fetches active Features that collect dates, with their FeatureType, as plain objects.
+ * @param {Object} where Additional Sequelize WHERE conditions for Features
+ * @param {Array} order Sequelize order clause (sorting in SQL keeps the database's name collation)
+ * @returns {Promise<Array<Object>>} Plain Feature objects with a nested featureType
  */
-function seasonModel(minYear, required = true, seasonStatus = null) {
-  return {
-    model: Season,
-    as: "seasons",
-    attributes: [
-      "id",
-      "publishableId",
-      "status",
-      "informationSvcApproved",
-      "reservationSvcApproved",
-      "seasonType",
-      "readyToPublish",
-      "operatingYear",
-      "savedWithErrors",
-    ],
-    // filter seasons with operatingYear >= minYear
-    where: {
-      operatingYear: {
-        [Op.gte]: minYear,
-      },
-      ...(seasonStatus ? { status: seasonStatus } : {}),
-    },
-    required,
-    include: [
-      {
-        model: DateRange,
-        as: "dateRanges",
-        attributes: ["id", "dateableId", "startDate", "endDate"],
-        include: [
-          {
-            model: DateType,
-            as: "dateType",
-            attributes: ["id", "dateTypeNumber", "name"],
-          },
-        ],
-      },
-    ],
-  };
-}
-
-/**
- * Builds Season include config for Feature relations.
- * Excludes winter seasons when the parent Feature hasWinterFeeDates is false.
- * @param {number} minYear Minimum operating year to filter seasons by (inclusive)
- * @param {string|null} [seasonStatus=null] Optional status filter
- * @returns {Object} Sequelize include config for Feature -> Season
- */
-function featureSeasonModel(minYear, seasonStatus = null) {
-  return {
-    ...seasonModel(minYear, false, seasonStatus),
-    where: {
-      operatingYear: {
-        [Op.gte]: minYear,
-      },
-      ...(seasonStatus ? { status: seasonStatus } : {}),
-      // SQL-level guard: if a feature has no winter fee dates, exclude winter seasons.
-      [Op.or]: [
-        { seasonType: { [Op.ne]: SEASON_TYPE.WINTER } },
-        sqlWhere(col("features.hasWinterFeeDates"), true),
-      ],
-    },
-  };
-}
-
-/**
- * Builds Sequelize include configuration for Feature model with type and seasons.
- * @param {number} minYear Minimum operating year to filter seasons by (inclusive)
- * @param {Object} [where={}] Additional Sequelize WHERE conditions for features
- * @param {string|null} [seasonStatus=null] Optional season status filter
- * @returns {Object} Sequelize include config for Feature model with FeatureType and Seasons
- */
-function featureModel(minYear, where = {}, seasonStatus = null) {
-  return {
-    model: Feature,
-    as: "features",
-    where: { ...where, active: true, hasDates: true },
-    required: false,
+function fetchFeatures(where, order) {
+  return Feature.findAll({
     attributes: [
       "id",
       "dateableId",
       "publishableId",
+      "parkId",
       "parkAreaId",
       "name",
       "hasBackcountryPermits",
@@ -131,17 +56,305 @@ function featureModel(minYear, where = {}, seasonStatus = null) {
       "inReservationSystem",
       "datesCanSpan2Years",
     ],
+    where: { ...where, active: true, hasDates: true },
     include: [
       {
         model: FeatureType,
         as: "featureType",
+        // Skip Features without a FeatureType. (With `nest`, a missing
+        // optional include would come back as an object of nulls.)
         required: true,
         attributes: ["id", "featureTypeNumber", "name"],
       },
-      // Publishable Seasons for the Feature
-      featureSeasonModel(minYear, seasonStatus),
     ],
+    order,
+    raw: true,
+    nest: true,
+  });
+}
+
+/**
+ * Fetches Seasons with their DateRanges and DateTypes as plain objects, grouped by publishableId.
+ * @param {Array<number>} publishableIds Publishable IDs to fetch Seasons for
+ * @param {number} minYear Minimum operating year to filter seasons by (inclusive)
+ * @param {string|null} seasonStatus Optional status filter (e.g., 'published')
+ * @returns {Promise<Object<number, Array<Object>>>} publishableId -> Seasons, each with dateRanges
+ */
+async function fetchSeasonsByPublishableId(
+  publishableIds,
+  minYear,
+  seasonStatus,
+) {
+  if (publishableIds.length === 0) return {};
+
+  // DateTypes are a small lookup table, joined to DateRanges in JS below
+  const [seasons, dateTypes] = await Promise.all([
+    Season.findAll({
+      attributes: [
+        "id",
+        "publishableId",
+        "status",
+        "informationSvcApproved",
+        "reservationSvcApproved",
+        "seasonType",
+        "readyToPublish",
+        "operatingYear",
+        "savedWithErrors",
+      ],
+      where: {
+        publishableId: publishableIds,
+        operatingYear: {
+          [Op.gte]: minYear,
+        },
+        ...(seasonStatus ? { status: seasonStatus } : {}),
+      },
+      // Stable order for the response
+      order: [["id", "ASC"]],
+      raw: true,
+    }),
+    DateType.findAll({
+      attributes: ["id", "dateTypeNumber", "name"],
+      raw: true,
+    }),
+  ]);
+
+  // All DateRanges for these Seasons, including ranges for each Season's Features
+  // (callers filter them by dateableId)
+  const dateRanges =
+    seasons.length > 0
+      ? await DateRange.findAll({
+          attributes: [
+            "id",
+            "seasonId",
+            "dateableId",
+            "dateTypeId",
+            "startDate",
+            "endDate",
+          ],
+          where: { seasonId: seasons.map((season) => season.id) },
+          order: [["id", "ASC"]],
+          raw: true,
+        })
+      : [];
+
+  const dateTypesById = new Map(
+    dateTypes.map((dateType) => [dateType.id, dateType]),
+  );
+  const dateRangesBySeasonId = _.groupBy(dateRanges, "seasonId");
+
+  return _.groupBy(
+    seasons.map((season) => ({
+      ...season,
+      // seasonId and dateTypeId are only lookup keys, so they're left out of the output
+      dateRanges: (dateRangesBySeasonId[season.id] || []).map((dateRange) => ({
+        id: dateRange.id,
+        dateableId: dateRange.dateableId,
+        startDate: dateRange.startDate,
+        endDate: dateRange.endDate,
+        dateType: dateTypesById.get(dateRange.dateTypeId) ?? null,
+      })),
+    })),
+    "publishableId",
+  );
+}
+
+/**
+ * Removes winter Seasons unless the Feature or ParkArea has winter fee dates,
+ * so the table doesn't show winter fee rows where they don't apply.
+ * @param {Array<Object>} seasons Seasons to filter
+ * @param {boolean} hasWinterFeeDates Whether winter Seasons should be kept
+ * @returns {Array<Object>} Filtered Seasons
+ */
+function filterWinterSeasons(seasons, hasWinterFeeDates) {
+  if (hasWinterFeeDates) return seasons;
+
+  return seasons.filter((season) => season.seasonType !== SEASON_TYPE.WINTER);
+}
+
+/**
+ * Returns a Feature with its Seasons added.
+ * @param {Object} feature Plain Feature object
+ * @param {Object<number, Array<Object>>} seasonsByPublishableId publishableId -> Seasons lookup
+ * @returns {Object} Feature with a seasons array
+ */
+function addFeatureSeasons(feature, seasonsByPublishableId) {
+  return {
+    ...feature,
+    seasons: filterWinterSeasons(
+      seasonsByPublishableId[feature.publishableId] || [],
+      feature.hasWinterFeeDates,
+    ),
   };
+}
+
+/**
+ * Fetches the Parks for the dates table, and their ParkAreas, as plain objects.
+ * Each query reads one table (plus required lookups), and the results are
+ * grouped into the nested Park/ParkArea/Feature/Season shape in JS.
+ * @param {Object} options Query options
+ * @param {number} options.operatingYear Minimum operating year to filter seasons by (inclusive)
+ * @param {string|null} options.seasonStatus Optional season status filter
+ * @param {boolean} options.hasAllParkAccess Whether the user can see all Parks
+ * @param {string} [options.username] Username to filter Parks by access group
+ * @returns {Promise<{parks: Array<Object>, parkAreas: Array<Object>}>} Parks with seasons and
+ * features, and their ParkAreas with seasons and features
+ */
+async function fetchParksAndParkAreas({
+  operatingYear,
+  seasonStatus,
+  hasAllParkAccess,
+  username,
+}) {
+  const parkRows = await Park.findAll({
+    attributes: [
+      "id",
+      "dateableId",
+      "publishableId",
+      "orcs",
+      "name",
+      "hasTier1Dates",
+      "hasTier2Dates",
+      "hasWinterFeeDates",
+      "managementAreas",
+      "inReservationSystem",
+    ],
+    where: { hasDates: true },
+    // Without all-park access, users only see Parks in their access groups
+    include: hasAllParkAccess
+      ? []
+      : [
+          {
+            model: AccessGroup,
+            as: "accessGroups",
+            attributes: [],
+            through: { attributes: [] },
+            required: true,
+            include: [
+              {
+                model: User,
+                as: "users",
+                attributes: [],
+                where: { username },
+                through: {
+                  model: UserAccessGroup,
+                  attributes: [],
+                },
+                required: true,
+              },
+            ],
+          },
+        ],
+    order: [["name", "ASC"]],
+    raw: true,
+  });
+
+  // The access group join returns a Park once per matching group, so dedupe.
+  // These are candidates: Parks without Seasons are removed below.
+  const candidateParks = _.uniqBy(parkRows, "id");
+  const candidateParkIds = candidateParks.map((park) => park.id);
+
+  const [parkFeatures, parkAreaRows] = await Promise.all([
+    // Publishable Features that aren't part of a ParkArea
+    fetchFeatures(
+      {
+        parkId: candidateParkIds,
+        parkAreaId: null,
+        publishableId: {
+          [Op.ne]: null,
+        },
+      },
+      [["name", "ASC"]],
+    ),
+    // ParkAreas of the candidate Parks, filtered to the included Parks below
+    ParkArea.findAll({
+      attributes: [
+        "id",
+        "dateableId",
+        "publishableId",
+        "parkId",
+        "name",
+        "inReservationSystem",
+      ],
+      where: { parkId: candidateParkIds },
+      include: [
+        {
+          model: ParkAreaType,
+          as: "parkAreaType",
+          attributes: ["id", "parkAreaTypeNumber", "name"],
+          // Skip ParkAreas without a type (and avoid an object of nulls from `nest`)
+          required: true,
+        },
+      ],
+      order: [["name", "ASC"]],
+      raw: true,
+      nest: true,
+    }),
+  ]);
+
+  // Features that are part of a ParkArea, in display order: by FeatureType rank, then name
+  const areaFeatures = await fetchFeatures(
+    { parkAreaId: parkAreaRows.map((parkArea) => parkArea.id) },
+    [
+      [{ model: FeatureType, as: "featureType" }, "rank", "ASC"],
+      ["name", "ASC"],
+    ],
+  );
+
+  // One Season query for every Park, ParkArea and Feature.
+  // _.compact drops records without a publishableId (they can't have Seasons).
+  const seasonsByPublishableId = await fetchSeasonsByPublishableId(
+    _.compact(
+      [
+        ...candidateParks,
+        ...parkFeatures,
+        ...parkAreaRows,
+        ...areaFeatures,
+      ].map((record) => record.publishableId),
+    ),
+    operatingYear,
+    seasonStatus,
+  );
+
+  const parkFeaturesByParkId = _.groupBy(parkFeatures, "parkId");
+
+  // Only include Parks with at least one Season in the requested years (and status)
+  const parks = candidateParks
+    .filter((park) => seasonsByPublishableId[park.publishableId])
+    .map((park) => ({
+      ...park,
+      seasons: seasonsByPublishableId[park.publishableId],
+      features: (parkFeaturesByParkId[park.id] || []).map((feature) =>
+        addFeatureSeasons(feature, seasonsByPublishableId),
+      ),
+    }));
+
+  const parkIds = new Set(parks.map((park) => park.id));
+  const areaFeaturesByParkAreaId = _.groupBy(areaFeatures, "parkAreaId");
+
+  // Only include ParkAreas of included Parks that have at least one active Feature with dates
+  const parkAreas = parkAreaRows
+    .filter(
+      (parkArea) =>
+        parkIds.has(parkArea.parkId) && areaFeaturesByParkAreaId[parkArea.id],
+    )
+    .map((parkArea) => {
+      const features = areaFeaturesByParkAreaId[parkArea.id].map((feature) =>
+        addFeatureSeasons(feature, seasonsByPublishableId),
+      );
+
+      return {
+        ...parkArea,
+        features,
+        // ParkArea winter fee dates come from its Features, so keep
+        // winter Seasons only if a Feature has winter fee dates
+        seasons: filterWinterSeasons(
+          seasonsByPublishableId[parkArea.publishableId] || [],
+          features.some((feature) => feature.hasWinterFeeDates),
+        ),
+      };
+    });
+
+  return { parks, parkAreas };
 }
 
 /**
@@ -247,12 +460,13 @@ function getAllDateRanges(seasons) {
 }
 
 /**
- * Converts Sequelize instance to plain JavaScript object.
- * @param {Object} season Sequelize instance or plain object
- * @returns {Object} Plain JavaScript object
+ * Returns a shallow copy of a season, so metadata added to one copy
+ * (e.g. hasNotes on a currentSeason) doesn't appear in other outputs.
+ * @param {Object} season Plain season object
+ * @returns {Object} Copy of the season
  */
 function getPlainSeason(season) {
-  return typeof season.toJSON === "function" ? season.toJSON() : season;
+  return { ...season };
 }
 
 /**
@@ -291,7 +505,7 @@ async function fetchAndMapSeasonNotes(seasonIds) {
 
 /**
  * Formats feature output with filtered seasons and optional currentSeason.
- * @param {Object} feature Feature instance with id, dateableId, seasons, etc.
+ * @param {Object} feature Feature with id, dateableId, seasons, etc.
  * @param {Array<Object>} seasons Parent seasons array to filter from
  * @param {boolean} [includeCurrentSeason=true] Whether to include computed currentSeason
  * @param {Map<number, boolean|null>} [hasGateByPublishableId=new Map()] Publishable ID -> hasGate lookup map
@@ -418,7 +632,7 @@ function addSeasonChangelogMetadata(
 
 /**
  * Formats park area output with features, seasons, and current-season data.
- * @param {Object} parkArea ParkArea instance with seasons, features, parkAreaType
+ * @param {Object} parkArea ParkArea with seasons, features, parkAreaType
  * @param {Map<number, boolean|null>} [hasGateByPublishableId=new Map()] Publishable ID -> hasGate lookup map
  * @returns {Object} Formatted park area with id, name, features, seasons, currentSeason, etc.
  */
@@ -489,124 +703,22 @@ router.get(
       USER_ROLES.DOOT_ALL_PARK_ACCESS,
     ]);
 
-    // Main query: Fetch Parks with their Seasons
-    const parks = await Park.findAll({
-      attributes: [
-        "id",
-        "dateableId",
-        "publishableId",
-        "orcs",
-        "name",
-        "hasTier1Dates",
-        "hasTier2Dates",
-        "hasWinterFeeDates",
-        "managementAreas",
-        "inReservationSystem",
-      ],
-      where: { hasDates: true },
-      include: [
-        // Publishable Seasons for the Park
-        seasonModel(operatingYear, true, seasonStatus),
-
-        // Publishable Features that aren't part of a ParkArea
-        featureModel(
-          operatingYear,
-          {
-            parkAreaId: null,
-            publishableId: {
-              [Op.ne]: null,
-            },
-          },
-          seasonStatus,
-        ),
-        ...(hasAllParkAccess
-          ? []
-          : [
-              {
-                model: AccessGroup,
-                as: "accessGroups",
-                attributes: ["id"],
-                through: { attributes: [] },
-                required: true,
-                include: [
-                  {
-                    model: User,
-                    as: "users",
-                    attributes: [],
-                    where: { username: req.user?.username },
-                    through: {
-                      model: UserAccessGroup,
-                      attributes: [],
-                    },
-                    required: true,
-                  },
-                ],
-              },
-            ]),
-      ],
-      order: [
-        ["name", "ASC"],
-        // For Features that ARE NOT part of a ParkArea
-        [{ model: Feature, as: "features" }, "name", "ASC"],
-      ],
-    });
-
-    const parkIds = parks.map((park) => park.id);
-
-    // Query 2: Fetch ParkAreas with their Features and Seasons for the Parks in the main query
-    const parkAreasQuery = ParkArea.findAll({
-      attributes: [
-        "id",
-        "dateableId",
-        "publishableId",
-        "parkId",
-        "name",
-        "inReservationSystem",
-      ],
-      where: { parkId: parkIds },
-      include: [
-        // Features that are part of the ParkArea
-        {
-          ...featureModel(operatingYear, {}, seasonStatus),
-          // Exclude parkAreas with no active features
-          required: true,
-        },
-        // Publishable Seasons for the ParkArea
-        featureSeasonModel(operatingYear, seasonStatus),
-        // ParkAreaType for the ParkArea
-        {
-          model: ParkAreaType,
-          as: "parkAreaType",
-          attributes: ["id", "parkAreaTypeNumber", "name"],
-          required: true,
-        },
-      ],
-      order: [
-        ["name", "ASC"],
-        // For Features that ARE part of a ParkArea
-        [
-          { model: Feature, as: "features" },
-          { model: FeatureType, as: "featureType" },
-          "rank",
-          "ASC",
-        ],
-        [{ model: Feature, as: "features" }, "name", "ASC"],
-      ],
-    });
-
-    // Query 3: Fetch hasGate values; stale records are ignored by the lookup map.
-    const hasGateQuery = GateDetail.findAll({
-      attributes: ["publishableId", "hasGate"],
-      raw: true,
-    });
-
-    // Fetch ParkAreas and hasGate values in parallel
-    const [parkAreas, hasGateRows] = await Promise.all([
-      parkAreasQuery,
-      hasGateQuery,
+    // Fetch Parks and ParkAreas (with their Features and Seasons) and hasGate values in parallel.
+    // hasGate is fetched for all GateDetails; records for other entities are never looked up.
+    const [{ parks, parkAreas }, hasGateRows] = await Promise.all([
+      fetchParksAndParkAreas({
+        operatingYear,
+        seasonStatus,
+        hasAllParkAccess,
+        username: req.user?.username,
+      }),
+      GateDetail.findAll({
+        attributes: ["publishableId", "hasGate"],
+        raw: true,
+      }),
     ]);
 
-    // Merge ParkAreas back into the main query results by parkId
+    // Attach each Park's ParkAreas
     const parkAreasByParkId = _.groupBy(parkAreas, "parkId");
 
     parks.forEach((park) => {
@@ -639,12 +751,12 @@ router.get(
       ),
     ]);
 
-    // Query 4: Fetch season notes for current seasons only
+    // Fetch season notes for current seasons only
     const seasonNotesQuery = fetchAndMapSeasonNotes(
       Array.from(currentSeasonIds),
     );
 
-    // Query 5: Fetch last updated info for current seasons (if any)
+    // Fetch last updated info for current seasons (if any)
     const lastUpdatedQuery =
       currentSeasonIds.size > 0
         ? SeasonChangeLog.findAll({
