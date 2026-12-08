@@ -146,3 +146,34 @@ export function generateProtectedAreasListForSelectedRelations(
   );
   return selProtectedAreas;
 }
+
+// Tags that already give the description a block-level wrapper
+const BLOCK_TAG_PATTERN = /<(p|div|ul|ol|li|h[1-6]|blockquote|table)[\s>]/iu;
+
+// Tags that count as content even without any text
+const CONTENT_TAG_PATTERN = /<(img|iframe|video|audio|embed|object)[\s>]/iu;
+
+/**
+ * Cleans up an advisory description before saving it.
+ * Descriptions with no visible content (e.g. "<p></p>" or "<p>&nbsp;</p>")
+ * become an empty string, so the public site doesn't render extra spacing.
+ * Plain text without a block-level wrapper is wrapped in a paragraph.
+ * Intentional empty paragraphs around real content are kept as entered.
+ * @param {string|null|undefined} html Description HTML from the editor
+ * @returns {string} Normalized description HTML, or "" if there's no content
+ */
+export function normalizeDescription(html) {
+  if (!html) return "";
+
+  const trimmed = html.trim();
+  const visibleText = trimmed
+    .replace(/<[^>]*>/gu, "")
+    .replace(/&nbsp;|&#160;|\u00a0/giu, "")
+    .trim();
+
+  if (!visibleText && !CONTENT_TAG_PATTERN.test(trimmed)) return "";
+
+  if (!BLOCK_TAG_PATTERN.test(trimmed)) return `<p>${trimmed}</p>`;
+
+  return trimmed;
+}
