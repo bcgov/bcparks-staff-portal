@@ -37,7 +37,13 @@ function DateRangesList({ dateRanges, isLastYear }) {
         .map((dateRange) => (
           <li key={dateRange.id}>
             {formatDateRange(dateRange, isLastYear ? "Not provided" : "")}
-            <NotReadyFlag show={!dateRange.readyToPublish} />
+            {/* Only flag ranges that display dates */}
+            <NotReadyFlag
+              show={
+                !dateRange.readyToPublish &&
+                Boolean(dateRange.startDate && dateRange.endDate)
+              }
+            />
           </li>
         ))}
     </ul>
