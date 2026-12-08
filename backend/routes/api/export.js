@@ -21,7 +21,7 @@ import {
   GateDetail,
 } from "../../models/index.js";
 import * as DATE_TYPE from "../../constants/dateType.js";
-import getDateTypeDisplayName from "../../utils/getDateTypeDisplayName.js";
+import getExportDateTypeName from "../../utils/getExportDateTypeName.js";
 import {
   getSeasonApprovalRequirements,
   getSeasonReservationCoverage,
@@ -679,7 +679,7 @@ router.get(
           [colNames.ORCS_FEATURE_NUMBER]: feature?.orcsFeatureNumber ?? "",
           [colNames.FEATURE_TYPE]: getFeatureTypeForSeason(season),
           [colNames.OPERATING_YEAR]: season.operatingYear,
-          [colNames.DATE_TYPE]: getDateTypeDisplayName(dateRange.dateType.name),
+          [colNames.DATE_TYPE]: getExportDateTypeName(dateRange.dateType),
           [colNames.START_DATE]: formatDate(dateRange.startDate),
           [colNames.END_DATE]: formatDate(dateRange.endDate),
           [colNames.SAME_EVERY_YEAR]: sameEveryYear,
