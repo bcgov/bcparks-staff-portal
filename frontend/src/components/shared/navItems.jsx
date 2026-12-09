@@ -72,6 +72,7 @@ export const quickLinks = [
     label: "Contact us",
     icon: faEnvelope,
     href: "mailto:cardweb@gov.bc.ca",
+    email: "cardweb@gov.bc.ca",
     external: false,
   },
 ];

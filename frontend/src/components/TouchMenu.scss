@@ -19,9 +19,17 @@
     @include portal-nav-link;
 
     padding: var(--layout-padding-medium) var(--layout-padding-large);
+  }
 
-    .external-icon {
-      color: var(--typography-color-secondary);
+  .nav-contact {
+    @include portal-nav-item;
+
+    align-items: flex-start;
+    padding: var(--layout-padding-medium) var(--layout-padding-large);
+
+    // Align the icon with the first line of text
+    .nav-icon {
+      margin-top: 0.3em;
     }
   }
 
@@ -39,7 +47,7 @@
   .user-controls {
     margin: var(--layout-margin-large) var(--layout-margin-large) 0;
     padding-block: var(--layout-padding-medium);
-    border-top: 1px solid var(--surface-color-border-medium);
+    border-top: 1px solid var(--theme-gray-50);
     line-height: 1.5;
   }
 }
