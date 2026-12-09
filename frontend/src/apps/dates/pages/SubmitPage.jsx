@@ -18,6 +18,7 @@ import * as STATUS from "@/constants/seasonStatus.js";
 import RefreshTableContext from "@/apps/dates/contexts/RefreshTableContext";
 import getTableSortOrder from "@/apps/dates/utils/getTableSortOrder";
 import getEditableFormList from "@/apps/dates/utils/getEditableFormList";
+import "./SubmitPage.scss";
 import {
   checkParkHard,
   checkParkSoft,
@@ -590,7 +591,7 @@ function SubmitPage() {
   }
 
   return (
-    <div className="container-fluid">
+    <div className="container-fluid submit-container">
       <div className="page dates-management">
         <div className="table-filters row mb-4">
           <div className="col-12 col-lg-auto col-xl-4 mb-2 mb-md-0">
