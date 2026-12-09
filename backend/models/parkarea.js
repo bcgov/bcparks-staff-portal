@@ -57,7 +57,14 @@ export default (sequelize) => {
         type: DataTypes.INTEGER,
         allowNull: false,
       },
-      dateableId: DataTypes.INTEGER,
+      publishableId: {
+        type: DataTypes.INTEGER,
+        unique: true,
+      },
+      dateableId: {
+        type: DataTypes.INTEGER,
+        unique: true,
+      },
       active: {
         type: DataTypes.BOOLEAN,
         allowNull: false,

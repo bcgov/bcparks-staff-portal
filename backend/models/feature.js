@@ -66,6 +66,10 @@ export default (sequelize) => {
           },
         },
       },
+      publishableId: {
+        type: DataTypes.INTEGER,
+        unique: true,
+      },
       dateableId: {
         type: DataTypes.INTEGER,
         unique: true,

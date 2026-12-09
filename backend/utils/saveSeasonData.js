@@ -164,6 +164,9 @@ export async function saveSeasonData({
   const saveDateRangeAnnuals = DateRangeAnnual.bulkCreate(
     dateRangeAnnualsToSave,
     {
+      // Match existing rows by id. Without this, Sequelize matches on the
+      // model's composite unique key instead.
+      conflictAttributes: ["id"],
       updateOnDuplicate: ["isDateRangeAnnual", "updatedAt"],
       transaction,
     },

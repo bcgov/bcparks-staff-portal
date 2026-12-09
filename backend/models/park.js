@@ -69,7 +69,14 @@ export default (sequelize) => {
         allowNull: false,
         unique: true,
       },
-      dateableId: DataTypes.INTEGER,
+      publishableId: {
+        type: DataTypes.INTEGER,
+        unique: true,
+      },
+      dateableId: {
+        type: DataTypes.INTEGER,
+        unique: true,
+      },
       // store raw json for Management Area and Section names,
       // since they're only needed for display in the CSV export
       managementAreas: DataTypes.JSONB,

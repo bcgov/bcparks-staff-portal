@@ -28,6 +28,7 @@ export default (sequelize) => {
       dateTypeId: {
         type: DataTypes.INTEGER,
         allowNull: false,
+        unique: "DateRangeAnnuals_publishableId_dateableId_dateTypeId_unique",
         references: {
           model: "DateTypes",
           key: "id",
@@ -36,6 +37,7 @@ export default (sequelize) => {
       publishableId: {
         type: DataTypes.INTEGER,
         allowNull: false,
+        unique: "DateRangeAnnuals_publishableId_dateableId_dateTypeId_unique",
         references: {
           model: "Publishables",
           key: "id",
@@ -44,6 +46,7 @@ export default (sequelize) => {
       dateableId: {
         type: DataTypes.INTEGER,
         allowNull: false,
+        unique: "DateRangeAnnuals_publishableId_dateableId_dateTypeId_unique",
         references: {
           model: "Dateables",
           key: "id",

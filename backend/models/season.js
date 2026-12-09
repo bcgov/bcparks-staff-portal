@@ -54,10 +54,12 @@ export default (sequelize) => {
       operatingYear: {
         type: DataTypes.INTEGER,
         allowNull: false,
+        unique: "Seasons_publishableId_operatingYear_seasonType_unique",
       },
       publishableId: {
         type: DataTypes.INTEGER,
         allowNull: false,
+        unique: "Seasons_publishableId_operatingYear_seasonType_unique",
       },
       status: {
         type: DataTypes.STRING,
@@ -92,6 +94,7 @@ export default (sequelize) => {
         type: DataTypes.ENUM("winter", "regular"),
         allowNull: false,
         defaultValue: "regular",
+        unique: "Seasons_publishableId_operatingYear_seasonType_unique",
       },
       // NOT NULL in the DB, but allowNull is left unset here.
       // The beforeCreate hook below sets createdAt, but Sequelize runs
