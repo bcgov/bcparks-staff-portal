@@ -222,12 +222,30 @@ function getSeasonActions() {
 
 const LICENSE_KEY = process.env.ADMINJS_RELATIONS_LICENSE_KEY;
 
+// The relations plugin only shows "Remove relation" on a many-to-many tab when
+// the owner record's actions include deleteRelation, but AdminJS leaves hidden
+// actions out of a record's actions. Making it visible fixes the tab; the extra
+// buttons this adds to the record header and list menu are hidden by ADMIN_CSS.
+const DELETE_RELATION_ACTION = { isVisible: true };
+
+// Hides the deleteRelation buttons (see DELETE_RELATION_ACTION)
+const ADMIN_CSS = '[data-css$="-deleteRelation-button"] { display: none; }';
+
+// Only unassign on the relation tabs; records are deleted from their own lists
+const UNASSIGN_ONLY = {
+  enableDeleteRelation: true,
+  enableDeleteRelatedRecord: false,
+};
+
 const AccessGroupResource = {
   resource: AccessGroup,
   options: {
     properties: {
       id: { isId: true },
       name: { isTitle: true },
+    },
+    actions: {
+      deleteRelation: DELETE_RELATION_ACTION,
     },
   },
   features: [
@@ -247,6 +265,7 @@ const AccessGroupResource = {
             joinKey: "id",
             targetPropertyKey: "id",
           },
+          deleteOptions: UNASSIGN_ONLY,
         },
         parks: {
           type: "many-to-many",
@@ -260,6 +279,7 @@ const AccessGroupResource = {
             joinKey: "id",
             targetPropertyKey: "id",
           },
+          deleteOptions: UNASSIGN_ONLY,
         },
       },
     }),
@@ -268,6 +288,11 @@ const AccessGroupResource = {
 
 const UserResource = {
   resource: User,
+  options: {
+    actions: {
+      deleteRelation: DELETE_RELATION_ACTION,
+    },
+  },
   features: [
     owningRelationSettingsFeature({
       componentLoader,
@@ -285,11 +310,7 @@ const UserResource = {
             joinKey: "id",
             targetPropertyKey: "id",
           },
-          // Only unassign here; access groups are deleted from their own list
-          deleteOptions: {
-            enableDeleteRelation: true,
-            enableDeleteRelatedRecord: false,
-          },
+          deleteOptions: UNASSIGN_ONLY,
         },
       },
     }),
@@ -825,6 +846,7 @@ const ParkResource = {
       ...hasOneLinkProperties(PARK_LINKS),
     },
     actions: {
+      deleteRelation: DELETE_RELATION_ACTION,
       list: {
         async after(response, request, context) {
           response.records?.forEach((record) => {
@@ -922,11 +944,7 @@ const ParkResource = {
             joinKey: "id",
             targetPropertyKey: "id",
           },
-          // Only unassign here; access groups are deleted from their own list
-          deleteOptions: {
-            enableDeleteRelation: true,
-            enableDeleteRelatedRecord: false,
-          },
+          deleteOptions: UNASSIGN_ONLY,
         },
         features: {
           type: "one-to-many",
@@ -1204,6 +1222,9 @@ const adminOptions = {
   branding: {
     companyName: "BC Parks Staff Portal Admin",
     logo: false,
+  },
+  assets: {
+    styles: [`data:text/css,${encodeURIComponent(ADMIN_CSS)}`],
   },
   locale: {
     language: "en",
