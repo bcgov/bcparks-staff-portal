@@ -60,9 +60,13 @@ export default (sequelize) => {
   }
   Park.init(
     {
-      name: DataTypes.STRING,
+      name: {
+        type: DataTypes.STRING,
+        allowNull: false,
+      },
       orcs: {
         type: DataTypes.STRING,
+        allowNull: false,
         unique: true,
       },
       dateableId: DataTypes.INTEGER,

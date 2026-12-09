@@ -51,9 +51,18 @@ export default (sequelize) => {
 
   Season.init(
     {
-      operatingYear: DataTypes.INTEGER,
-      publishableId: DataTypes.INTEGER,
-      status: DataTypes.STRING,
+      operatingYear: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+      },
+      publishableId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+      },
+      status: {
+        type: DataTypes.STRING,
+        allowNull: false,
+      },
       savedWithErrors: {
         type: DataTypes.BOOLEAN,
         allowNull: false,
@@ -76,6 +85,7 @@ export default (sequelize) => {
       },
       editable: {
         type: DataTypes.BOOLEAN,
+        allowNull: false,
         defaultValue: true,
       },
       seasonType: {

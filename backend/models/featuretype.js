@@ -16,7 +16,10 @@ export default (sequelize) => {
   }
   FeatureType.init(
     {
-      name: DataTypes.STRING,
+      name: {
+        type: DataTypes.STRING,
+        allowNull: false,
+      },
       featureTypeNumber: {
         type: DataTypes.INTEGER,
         unique: true,
