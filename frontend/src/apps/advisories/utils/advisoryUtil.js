@@ -150,6 +150,10 @@ export function generateProtectedAreasListForSelectedRelations(
 // Tags that already give the description a block-level wrapper
 const BLOCK_TAG_PATTERN = /<(p|div|ul|ol|li|h[1-6]|blockquote|table)[\s>]/iu;
 
+// Non-breaking space, as a character or any equivalent HTML entity
+// (e.g. "&nbsp;", "&#160;", "&#0160;", "&#xA0;", "&#x00a0;")
+const NBSP_PATTERN = /&nbsp;|&NonBreakingSpace;|&#0*160;|&#x0*a0;|\u00a0/giu;
+
 // Tags that count as content even without any text
 const CONTENT_TAG_PATTERN = /<(img|iframe|video|audio|embed|object)[\s>]/iu;
 
@@ -166,12 +170,13 @@ export function normalizeDescription(html) {
   if (!html) return "";
 
   const trimmed = html.trim();
-  const visibleText = trimmed
-    .replace(/<[^>]*>/gu, "")
-    .replace(/&nbsp;|&#160;|\u00a0/giu, "")
-    .trim();
+  // Check the text between tags for any non-blank content.
+  // This only detects content; it doesn't sanitize the HTML.
+  const hasVisibleText = trimmed
+    .split(/<[^>]*>/u)
+    .some((segment) => segment.replace(NBSP_PATTERN, "").trim());
 
-  if (!visibleText && !CONTENT_TAG_PATTERN.test(trimmed)) return "";
+  if (!hasVisibleText && !CONTENT_TAG_PATTERN.test(trimmed)) return "";
 
   if (!BLOCK_TAG_PATTERN.test(trimmed)) return `<p>${trimmed}</p>`;
 

@@ -71,6 +71,15 @@ describe("normalizeDescription", () => {
     expect(normalizeDescription("  <p> </p>\n<p></p> ")).toBe("");
   });
 
+  it("treats every non-breaking space encoding as blank", () => {
+    expect(normalizeDescription("<p>&#160;</p>")).toBe("");
+    expect(normalizeDescription("<p>&#0160;</p>")).toBe("");
+    expect(normalizeDescription("<p>&#xA0;</p>")).toBe("");
+    expect(normalizeDescription("<p>&#x00a0;</p>")).toBe("");
+    expect(normalizeDescription("<p>&NonBreakingSpace;</p>")).toBe("");
+    expect(normalizeDescription("<p> </p>")).toBe("");
+  });
+
   it("wraps plain text in a paragraph", () => {
     expect(normalizeDescription("Boil water before use.")).toBe(
       "<p>Boil water before use.</p>",
