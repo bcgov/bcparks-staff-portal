@@ -19,6 +19,7 @@ export default (sequelize) => {
       SeasonChangeLog.hasMany(models.DateChangeLog, {
         foreignKey: "seasonChangeLogId",
         as: "seasonChangeLogs",
+        onDelete: "CASCADE",
       });
     }
   }
