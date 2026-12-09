@@ -64,9 +64,15 @@ export default (sequelize) => {
         type: DataTypes.INTEGER,
         unique: true,
       },
-      hasReservations: DataTypes.BOOLEAN,
+      hasReservations: {
+        type: DataTypes.BOOLEAN,
+        defaultValue: false,
+      },
       parkAreaId: DataTypes.INTEGER,
-      active: DataTypes.BOOLEAN,
+      active: {
+        type: DataTypes.BOOLEAN,
+        defaultValue: true,
+      },
 
       inReservationSystem: {
         type: DataTypes.BOOLEAN,

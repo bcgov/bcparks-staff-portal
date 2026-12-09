@@ -24,8 +24,14 @@ export default (sequelize) => {
   }
   SeasonChangeLog.init(
     {
-      seasonId: DataTypes.INTEGER,
-      userId: DataTypes.INTEGER,
+      seasonId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+      },
+      userId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+      },
       notes: {
         type: DataTypes.STRING(2000),
         validate: {
@@ -38,8 +44,6 @@ export default (sequelize) => {
       readyToPublishNewValue: DataTypes.BOOLEAN,
       gateDetailOldValue: DataTypes.JSONB,
       gateDetailNewValue: DataTypes.JSONB,
-      createdAt: DataTypes.DATE,
-      updatedAt: DataTypes.DATE,
     },
     {
       sequelize,

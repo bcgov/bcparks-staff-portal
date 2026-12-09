@@ -83,6 +83,9 @@ export default (sequelize) => {
         allowNull: false,
         defaultValue: "regular",
       },
+      // NOT NULL in the DB, but allowNull is left unset here.
+      // The beforeCreate hook below sets createdAt, but Sequelize runs
+      // validation before beforeCreate, so a required createdAt would fail.
       createdAt: DataTypes.DATE,
       updatedAt: {
         type: DataTypes.DATE,

@@ -52,7 +52,11 @@ export default (sequelize) => {
       name: DataTypes.STRING,
       parkId: DataTypes.INTEGER,
       dateableId: DataTypes.INTEGER,
-      active: DataTypes.BOOLEAN,
+      active: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: true,
+      },
 
       inReservationSystem: {
         type: DataTypes.BOOLEAN,
