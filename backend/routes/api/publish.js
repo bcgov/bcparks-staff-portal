@@ -501,6 +501,17 @@ function formatGateInfo(gateDetails = {}) {
 }
 
 /**
+ * Returns whether gate info should be published with a season's data.
+ * Winter fee seasons don't manage gate details, so their items omit gateInfo
+ * rather than repeating the gate times already sent with the regular season.
+ * @param {Season} season The season object
+ * @returns {boolean} True if gate info should be included
+ */
+function shouldPublishGateInfo(season) {
+  return season.seasonType !== SEASON_TYPE.WINTER;
+}
+
+/**
  * Fetches and formats Park-level data for publishing.
  * @param {Park} park The Park object for the season
  * @param {Season} season The season object
@@ -513,17 +524,21 @@ async function formatParkData(park, season) {
 
   try {
     const dateRanges = await formatDateRanges(park, season);
-    const gateInfo = formatGateInfo(park.gateDetails);
 
     // Return formatted Park data
-    return {
+    const parkData = {
       // Strapi expects the ORCS code as a number
       orcs: Number(park.orcs),
       operatingYear: season.operatingYear,
       seasonType: season.seasonType,
       dateRanges,
-      gateInfo,
     };
+
+    if (shouldPublishGateInfo(season)) {
+      parkData.gateInfo = formatGateInfo(park.gateDetails);
+    }
+
+    return parkData;
   } catch (error) {
     console.error("Error formatting date ranges for park:", error);
     return null;
@@ -534,7 +549,8 @@ async function formatParkData(park, season) {
  * Fetches and formats Feature-level data for publishing.
  * @param {Feature} feature The Feature object for the season
  * @param {Season} season The season object
- * @param {boolean} includeGateInfo Whether to include gate info (default: false)
+ * @param {boolean} includeGateInfo Whether to include gate info (default: false).
+ *   Ignored for winter fee seasons, which never include gate info.
  * @returns {Object|null} Formatted feature data for publishing, or null to skip publishing
  */
 async function formatFeatureData(feature, season, includeGateInfo = false) {
@@ -554,7 +570,7 @@ async function formatFeatureData(feature, season, includeGateInfo = false) {
     };
 
     // Only include gate info for independent features (not in park area)
-    if (includeGateInfo) {
+    if (includeGateInfo && shouldPublishGateInfo(season)) {
       featureData.gateInfo = formatGateInfo(feature.gateDetails);
     }
 
@@ -576,14 +592,16 @@ async function formatParkAreaData(parkArea, season) {
   // We can't connect to anything in Strapi without this key
   if (!parkArea.orcsAreaNumber) return null;
 
-  const gateInfo = formatGateInfo(parkArea.gateDetails);
-
   // Format ParkArea data
   const formattedParkArea = {
     orcsAreaNumber: parkArea.orcsAreaNumber,
     operatingYear: season.operatingYear,
-    gateInfo,
+    seasonType: season.seasonType,
   };
+
+  if (shouldPublishGateInfo(season)) {
+    formattedParkArea.gateInfo = formatGateInfo(parkArea.gateDetails);
+  }
 
   // Get all Features in this ParkArea
   const features = await parkArea.getFeatures({
@@ -687,9 +705,9 @@ router.post(
 
         return [
           season.id,
-          season.seasonType === SEASON_TYPE.WINTER
-            ? null
-            : (gateDetails?.toJSON() ?? null),
+          shouldPublishGateInfo(season)
+            ? (gateDetails?.toJSON() ?? null)
+            : null,
         ];
       }),
     );
