@@ -4,12 +4,24 @@ import classNames from "classnames";
 
 import "./MultiSelect.scss";
 
+/**
+ * Dropdown button with a checkbox list of options.
+ * @param {Object} props Component props
+ * @param {Array<Object>} props.options Options with `value`, `label` and optional `indented`
+ * @param {Function} props.onInput Called with the new value array and `{ changedValue, checked }`
+ * @param {Array<string>} [props.value] Selected option values
+ * @param {React.ReactNode} [props.children] Dropdown button content
+ * @param {boolean} [props.disabled] Disables the dropdown button
+ * @param {Function} [props.renderLabel] Returns the label content for an option; defaults to its `label` text
+ * @returns {JSX.Element} The multi-select dropdown
+ */
 export default function MultiSelect({
   options,
   onInput,
   value = [],
   children,
   disabled = false,
+  renderLabel = (option) => option.label,
 }) {
   function OptionCheckbox({ option }) {
     const id = `option-${option.value}`;
@@ -35,7 +47,7 @@ export default function MultiSelect({
           onChange={onOptionChange}
         />
         <label className="form-check-label" htmlFor={id}>
-          {option.label}
+          {renderLabel(option)}
         </label>
       </div>
     );
@@ -123,4 +135,5 @@ MultiSelect.propTypes = {
   value: PropTypes.arrayOf(PropTypes.string),
   disabled: PropTypes.bool,
   children: PropTypes.node,
+  renderLabel: PropTypes.func,
 };

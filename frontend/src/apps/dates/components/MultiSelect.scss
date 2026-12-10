@@ -2,4 +2,9 @@
   .dropdown-menu {
     width: max-content;
   }
+
+  // Extra space between options for easier clicking and tapping
+  .form-check + .form-check {
+    margin-top: var(--layout-margin-xsmall);
+  }
 }
