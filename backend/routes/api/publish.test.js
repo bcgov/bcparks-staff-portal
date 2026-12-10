@@ -229,6 +229,7 @@ describe("publish payload gate info", () => {
 
       expect(regularItem).toMatchObject({
         ...expectedKey,
+        seasonType: SEASON_TYPE.REGULAR,
         gateInfo: {
           hasGate: false,
           gateOpenTime: null,
@@ -239,7 +240,10 @@ describe("publish payload gate info", () => {
           gateNote: "",
         },
       });
-      expect(winterItem).toMatchObject(expectedKey);
+      expect(winterItem).toMatchObject({
+        ...expectedKey,
+        seasonType: SEASON_TYPE.WINTER,
+      });
       expect(winterItem).not.toHaveProperty("gateInfo");
       expect(res.send).toHaveBeenCalledOnce();
     },

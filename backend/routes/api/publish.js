@@ -596,6 +596,7 @@ async function formatParkAreaData(parkArea, season) {
   const formattedParkArea = {
     orcsAreaNumber: parkArea.orcsAreaNumber,
     operatingYear: season.operatingYear,
+    seasonType: season.seasonType,
   };
 
   if (shouldPublishGateInfo(season)) {
