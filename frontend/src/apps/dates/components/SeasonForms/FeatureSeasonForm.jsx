@@ -275,8 +275,7 @@ export default function FeatureSeasonForm({
         ))}
 
       <GateForm
-        gateTitle={`${feature.name} gate`}
-        gateDescription={`Does ${feature.name} have a gated entrance?`}
+        gateTitle={`Does ${feature.name} have a gated entrance?`}
         gateDetail={gateDetail}
         updateGateDetail={updateGateDetail}
         level={"feature"}

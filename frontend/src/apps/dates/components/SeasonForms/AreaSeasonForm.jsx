@@ -610,8 +610,7 @@ export default function AreaSeasonForm({
       )}
 
       <GateForm
-        gateTitle={`${parkArea.name} gate`}
-        gateDescription={`Does ${parkArea.name} have a gated entrance?`}
+        gateTitle={`Does ${parkArea.name} have a gated entrance?`}
         gateDetail={gateDetail}
         updateGateDetail={updateGateDetail}
         level={"park-area"}
