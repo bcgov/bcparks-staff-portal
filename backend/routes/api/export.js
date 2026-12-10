@@ -22,7 +22,7 @@ import {
 } from "../../models/index.js";
 import * as DATE_TYPE from "../../constants/dateType.js";
 import getExportDateTypeName from "../../utils/getExportDateTypeName.js";
-import getExportStatusName from "../../utils/getExportStatusName.js";
+import getFrontendStatusLabel from "../../utils/getFrontendStatusLabel.js";
 import {
   getSeasonApprovalRequirements,
   getSeasonReservationCoverage,
@@ -699,7 +699,11 @@ router.get(
             season,
             requiresReservationSvcApproval,
           ),
-          [colNames.STATUS]: getExportStatusName(season.status, exportFormat),
+          // Excel shows the frontend label; CSV keeps the database value
+          [colNames.STATUS]:
+            exportFormat === "xlsx"
+              ? getFrontendStatusLabel(season.status)
+              : season.status,
           [colNames.READY_TO_PUBLISH]: formatBoolean(season.readyToPublish),
           [colNames.UPDATE_TIME]: formatChangeLogDate(
             latestChangeLog?.createdAt,
