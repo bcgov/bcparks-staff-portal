@@ -22,6 +22,7 @@ import {
 } from "../../models/index.js";
 import * as DATE_TYPE from "../../constants/dateType.js";
 import getExportDateTypeName from "../../utils/getExportDateTypeName.js";
+import getExportStatusName from "../../utils/getExportStatusName.js";
 import {
   getSeasonApprovalRequirements,
   getSeasonReservationCoverage,
@@ -383,6 +384,7 @@ router.get(
   asyncHandler(async (req, res) => {
     // Cast query param values as numbers
     const operatingYear = Number(req.query.year);
+    const exportFormat = req.query.format === "xlsx" ? "xlsx" : "csv";
 
     if (isNaN(operatingYear)) {
       const error = new Error("Invalid operating year");
@@ -697,7 +699,7 @@ router.get(
             season,
             requiresReservationSvcApproval,
           ),
-          [colNames.STATUS]: season.status,
+          [colNames.STATUS]: getExportStatusName(season.status, exportFormat),
           [colNames.READY_TO_PUBLISH]: formatBoolean(season.readyToPublish),
           [colNames.UPDATE_TIME]: formatChangeLogDate(
             latestChangeLog?.createdAt,
@@ -733,7 +735,7 @@ router.get(
     ]);
 
     // Optional xlsx output: text cells stay text (e.g. ORCS feature number "41-2"), and dates are real date cells
-    if (req.query.format === "xlsx") {
+    if (exportFormat === "xlsx") {
       const dateFormats = {
         [colNames.START_DATE]: "mmm d, yyyy",
         [colNames.END_DATE]: "mmm d, yyyy",
