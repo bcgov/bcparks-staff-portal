@@ -40,6 +40,7 @@ import { ROLES } from "@/config/permissions";
 import LightTooltip from "@/apps/advisories/components/LightTooltip";
 import AdvisoryAreaPicker from "@/apps/advisories/components/AdvisoryAreaPicker";
 import CKEditor from "@/apps/advisories/components/CKEditor";
+import { normalizeDescription } from "@/apps/advisories/utils/advisoryUtil";
 import PrimaryActions from "@/apps/advisories/components/PrimaryActions";
 import { ActionButton } from "@/components/ActionButton";
 import DraftButton from "@/apps/advisories/components/DraftButton";
@@ -533,9 +534,12 @@ export default function AdvisoryForm({
     }
   }
 
+  // Preview the custom message as it will be saved
+  const normalizedDescription = normalizeDescription(description);
+
   // Only preview the full message when it combines custom and standard messages
   const showFullMessagePreview =
-    Boolean(description?.trim()) && selectedStandardMessages.length > 0;
+    Boolean(normalizedDescription) && selectedStandardMessages.length > 0;
 
   return (
     <form className="advisory-form" onChange={markChanged}>
@@ -790,7 +794,7 @@ export default function AdvisoryForm({
             <div className="bcgov-textarea full-message-preview">
               <div
                 className="preview-message"
-                dangerouslySetInnerHTML={{ __html: description }}
+                dangerouslySetInnerHTML={{ __html: normalizedDescription }}
               />
               {selectedStandardMessages.map((message, i) => (
                 <div
