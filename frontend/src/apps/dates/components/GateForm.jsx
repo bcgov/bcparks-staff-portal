@@ -53,7 +53,7 @@ export default function GateForm({
     <div className="row mb-4">
       <div className="col-lg-6">
         <h6 className="fw-normal">{gateTitle}</h6>
-        <p>{gateDescription}</p>
+        {gateDescription && <p>{gateDescription}</p>}
         <div className="mb-4">
           <RadioButtonGroup
             id="has-gate"
@@ -154,7 +154,7 @@ export default function GateForm({
 
 GateForm.propTypes = {
   gateTitle: PropTypes.string.isRequired,
-  gateDescription: PropTypes.string.isRequired,
+  gateDescription: PropTypes.string,
   gateDetail: PropTypes.shape({
     hasGate: PropTypes.oneOf([true, false, null]),
     gateOpenTime: PropTypes.string,
