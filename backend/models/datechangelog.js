@@ -22,10 +22,14 @@ export default (sequelize) => {
     {
       dateRangeId: {
         type: DataTypes.INTEGER,
+        allowNull: false,
       },
       seasonChangeLogId: {
         type: DataTypes.INTEGER,
+        allowNull: false,
       },
+      // The value columns are varchar in the DB.
+      // DATEONLY saves them as YYYY-MM-DD strings.
       startDateOldValue: {
         type: DataTypes.DATEONLY,
       },

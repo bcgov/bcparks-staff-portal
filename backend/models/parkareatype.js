@@ -17,7 +17,10 @@ export default (sequelize) => {
   ParkAreaType.init(
     {
       name: DataTypes.STRING,
-      parkAreaTypeNumber: DataTypes.INTEGER,
+      parkAreaTypeNumber: {
+        type: DataTypes.INTEGER,
+        unique: true,
+      },
       rank: DataTypes.INTEGER,
     },
     {

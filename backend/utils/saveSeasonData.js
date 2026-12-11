@@ -164,6 +164,9 @@ export async function saveSeasonData({
   const saveDateRangeAnnuals = DateRangeAnnual.bulkCreate(
     dateRangeAnnualsToSave,
     {
+      // Match the shared annual setting even if another save created it
+      // after this form loaded and the submitted row has no id.
+      conflictAttributes: ["publishableId", "dateableId", "dateTypeId"],
       updateOnDuplicate: ["isDateRangeAnnual", "updatedAt"],
       transaction,
     },

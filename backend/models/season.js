@@ -40,20 +40,33 @@ export default (sequelize) => {
       Season.hasMany(models.SeasonChangeLog, {
         foreignKey: "seasonId",
         as: "changeLogs",
+        onDelete: "CASCADE",
       });
 
       Season.hasMany(models.DateRange, {
         foreignKey: "seasonId",
         as: "dateRanges",
+        onDelete: "CASCADE",
       });
     }
   }
 
   Season.init(
     {
-      operatingYear: DataTypes.INTEGER,
-      publishableId: DataTypes.INTEGER,
-      status: DataTypes.STRING,
+      operatingYear: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        unique: "Seasons_publishableId_operatingYear_seasonType_unique",
+      },
+      publishableId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        unique: "Seasons_publishableId_operatingYear_seasonType_unique",
+      },
+      status: {
+        type: DataTypes.STRING,
+        allowNull: false,
+      },
       savedWithErrors: {
         type: DataTypes.BOOLEAN,
         allowNull: false,
@@ -76,13 +89,18 @@ export default (sequelize) => {
       },
       editable: {
         type: DataTypes.BOOLEAN,
+        allowNull: false,
         defaultValue: true,
       },
       seasonType: {
         type: DataTypes.ENUM("winter", "regular"),
         allowNull: false,
         defaultValue: "regular",
+        unique: "Seasons_publishableId_operatingYear_seasonType_unique",
       },
+      // NOT NULL in the DB, but allowNull is left unset here.
+      // The beforeCreate hook below sets createdAt, but Sequelize runs
+      // validation before beforeCreate, so a required createdAt would fail.
       createdAt: DataTypes.DATE,
       updatedAt: {
         type: DataTypes.DATE,

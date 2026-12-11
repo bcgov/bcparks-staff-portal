@@ -60,9 +60,23 @@ export default (sequelize) => {
   }
   Park.init(
     {
-      name: DataTypes.STRING,
-      orcs: DataTypes.STRING,
-      dateableId: DataTypes.INTEGER,
+      name: {
+        type: DataTypes.STRING,
+        allowNull: false,
+      },
+      orcs: {
+        type: DataTypes.STRING,
+        allowNull: false,
+        unique: true,
+      },
+      publishableId: {
+        type: DataTypes.INTEGER,
+        unique: true,
+      },
+      dateableId: {
+        type: DataTypes.INTEGER,
+        unique: true,
+      },
       // store raw json for Management Area and Section names,
       // since they're only needed for display in the CSV export
       managementAreas: DataTypes.JSONB,
