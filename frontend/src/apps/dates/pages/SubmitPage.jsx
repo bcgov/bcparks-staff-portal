@@ -5,6 +5,7 @@ import { useParams, useNavigate, Navigate } from "react-router-dom";
 import SubmitPageTable from "@/apps/dates/components/SubmitPageTable";
 import LoadingBar from "@/components/LoadingBar";
 import MultiSelect from "@/apps/dates/components/MultiSelect";
+import StatusBadge from "@/components/StatusBadge";
 import ParkSearch from "@/apps/dates/components/ParkSearch";
 import { useMemo, useState, useEffect, useCallback, useContext } from "react";
 import PaginationControls from "@/components/PaginationControls";
@@ -567,6 +568,11 @@ function SubmitPage() {
         }}
         value={filters.status}
         disabled={!metadataLoaded}
+        renderLabel={(option) =>
+          // Show statuses as pills, but keep the indented IS/RS review
+          // sub-filters as plain text under the "Pending HQ review" pill
+          option.indented ? option.label : <StatusBadge status={option.value} />
+        }
       >
         Filter by status{" "}
         {filters.status.length > 0 && `(${filters.status.length})`}
