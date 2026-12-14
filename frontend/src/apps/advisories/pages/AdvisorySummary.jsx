@@ -329,7 +329,7 @@ export default function AdvisorySummary() {
   // Helper function to build a timestamp string with an actor name
   const buildTimestampString = useCallback((prefix, actorName, timestamp) => {
     if (!timestamp) return "";
-    const formattedDate = format(timestamp, "EEE, MMMM dd, yyyy h:mm aaa");
+    const formattedDate = format(timestamp, "EEE, MMM dd, yyyy h:mm aaa");
     const actorSuffix = actorName ? ` by ${actorName}` : "";
 
     return `${prefix} ${formattedDate}${actorSuffix}`;
