@@ -26,7 +26,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^9.39.5",
     "eslint-config-eslint": "^11.0.0",
-    "eslint-config-prettier": "^10.1.9",
+    "eslint-config-prettier": "^10.2.0",
     "globals": "^15.15.0",
     "nodemon": "^3.1.14",
     "prettier": "3.10.2",
@@ -59,11 +59,11 @@
     "morgan": "^1.12.1",
     "pg": "^8.23.1",
     "pg-hstore": "^2.3.4",
-    "qs": "^6.17.1",
+    "qs": "^6.17.2",
     "sequelize": "^6.37.8",
     "sequelize-cli": "^6.6.5",
     "tslib": "^2.9.1",
-    "write-excel-file": "^4.1.1"
+    "write-excel-file": "^4.1.12"
   },
   "engines": {
     "node": "24.x"
