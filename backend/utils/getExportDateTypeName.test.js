@@ -9,7 +9,7 @@ describe("getExportDateTypeName", () => {
         dateTypeNumber: DATE_TYPE.OPERATION,
         name: "Operation",
       }),
-    ).toBe("Operating");
+    ).toBe("Operation");
   });
 
   it("maps the gate date type by dateTypeNumber", () => {
