@@ -7,8 +7,15 @@ import {
   isFeatureWinterSeason,
   requiresGateApproval,
   getSeasonApprovalRequirements,
+  getDateTypeOwner,
+  isDateTypePublishable,
 } from "./seasonApprovalHelpers.js";
+import * as APPROVAL_TEAM from "../constants/approvalTeam.js";
+import * as DATE_TYPE from "../constants/dateType.js";
+import * as SEASON_STATUS from "../constants/seasonStatus.js";
 import * as SEASON_TYPE from "../constants/seasonType.js";
+
+const { INFORMATION_SERVICES: IS, RESERVATION_SERVICES: RS } = APPROVAL_TEAM;
 
 // NOTE: resolveSeasonApprovalState, fetchHasGateHistory, and
 // fetchSeasonIdsWithGateHistory query Sequelize models and are intentionally
@@ -146,5 +153,250 @@ describe("getSeasonApprovalRequirements", () => {
       requiresInformationSvcApproval: true,
       requiresReservationSvcApproval: false,
     });
+  });
+
+  it("requires only Reservation Services for a Park with Tier dates and no gate", () => {
+    const season = {
+      seasonType: SEASON_TYPE.REGULAR,
+      park: { hasTier1Dates: true, hasTier2Dates: false },
+    };
+
+    expect(
+      getSeasonApprovalRequirements({ season, gateDetail: { hasGate: false } }),
+    ).toEqual({
+      requiresInformationSvcApproval: false,
+      requiresReservationSvcApproval: true,
+    });
+  });
+
+  it("requires both teams for a Park with Tier dates and gate history", () => {
+    const season = {
+      seasonType: SEASON_TYPE.REGULAR,
+      park: { hasTier1Dates: false, hasTier2Dates: true },
+    };
+
+    expect(getSeasonApprovalRequirements({ season, hadGate: true })).toEqual({
+      requiresInformationSvcApproval: true,
+      requiresReservationSvcApproval: true,
+    });
+  });
+
+  it("requires both teams for a ParkArea with mixed Feature flags", () => {
+    const season = {
+      seasonType: SEASON_TYPE.REGULAR,
+      parkArea: {
+        inReservationSystem: false,
+        features: [
+          { inReservationSystem: true },
+          { inReservationSystem: false },
+        ],
+      },
+    };
+
+    expect(getSeasonApprovalRequirements({ season })).toEqual({
+      requiresInformationSvcApproval: true,
+      requiresReservationSvcApproval: true,
+    });
+  });
+
+  it("ignores the ParkArea's own inReservationSystem flag", () => {
+    // Only the Features' flags decide the owners of an Area form's dates
+    const season = {
+      seasonType: SEASON_TYPE.REGULAR,
+      parkArea: {
+        inReservationSystem: true,
+        features: [{ inReservationSystem: false }],
+      },
+    };
+
+    expect(getSeasonApprovalRequirements({ season })).toEqual({
+      requiresInformationSvcApproval: true,
+      requiresReservationSvcApproval: false,
+    });
+  });
+
+  it("falls back to Information Services for a ParkArea with no Features", () => {
+    const season = {
+      seasonType: SEASON_TYPE.REGULAR,
+      parkArea: { inReservationSystem: true, features: [] },
+    };
+
+    expect(getSeasonApprovalRequirements({ season })).toEqual({
+      requiresInformationSvcApproval: true,
+      requiresReservationSvcApproval: false,
+    });
+  });
+
+  it("ignores gate details on Park winter seasons", () => {
+    const season = { seasonType: SEASON_TYPE.WINTER, park: {} };
+
+    expect(
+      getSeasonApprovalRequirements({
+        season,
+        gateDetail: { hasGate: true },
+        hadGate: true,
+      }),
+    ).toEqual({
+      requiresInformationSvcApproval: false,
+      requiresReservationSvcApproval: true,
+    });
+  });
+});
+
+describe("getDateTypeOwner", () => {
+  const parkSeason = { seasonType: SEASON_TYPE.REGULAR, park: {} };
+  const featureSeason = { seasonType: SEASON_TYPE.REGULAR, feature: {} };
+
+  it("always assigns Tier 1 and Tier 2 to Reservation Services", () => {
+    expect(
+      getDateTypeOwner({
+        dateTypeNumber: DATE_TYPE.TIER_1,
+        season: parkSeason,
+      }),
+    ).toBe(RS);
+    expect(
+      getDateTypeOwner({
+        dateTypeNumber: DATE_TYPE.TIER_2,
+        season: parkSeason,
+      }),
+    ).toBe(RS);
+  });
+
+  it("always assigns Park gate open to Information Services", () => {
+    expect(
+      getDateTypeOwner({
+        dateTypeNumber: DATE_TYPE.PARK_GATE_OPEN,
+        season: parkSeason,
+      }),
+    ).toBe(IS);
+  });
+
+  it("assigns Park Winter fee to Reservation Services and Area/Feature Winter fee to no team", () => {
+    expect(
+      getDateTypeOwner({
+        dateTypeNumber: DATE_TYPE.WINTER_FEE,
+        season: { seasonType: SEASON_TYPE.WINTER, park: {} },
+      }),
+    ).toBe(RS);
+    expect(
+      getDateTypeOwner({
+        dateTypeNumber: DATE_TYPE.WINTER_FEE,
+        season: { seasonType: SEASON_TYPE.WINTER, feature: {} },
+      }),
+    ).toBeNull();
+  });
+
+  it.each([
+    DATE_TYPE.OPERATION,
+    DATE_TYPE.RESERVATION,
+    DATE_TYPE.BACKCOUNTRY_REGISTRATION,
+  ])(
+    "uses the dateable's inReservationSystem flag for date type %i",
+    (dateTypeNumber) => {
+      function owner(inReservationSystem) {
+        return getDateTypeOwner({
+          dateTypeNumber,
+          season: featureSeason,
+          dateable: { inReservationSystem },
+        });
+      }
+
+      expect(owner(true)).toBe(RS);
+      expect(owner(false)).toBe(IS);
+      // Null counts as false
+      expect(owner(null)).toBe(IS);
+    },
+  );
+
+  it("returns null for date types that aren't collected in DOOT", () => {
+    expect(
+      getDateTypeOwner({
+        dateTypeNumber: DATE_TYPE.FIRST_COME_FIRST_SERVED,
+        season: featureSeason,
+      }),
+    ).toBeNull();
+    expect(
+      getDateTypeOwner({
+        dateTypeNumber: DATE_TYPE.FULL_SERVICES_AND_FEES,
+        season: featureSeason,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("isDateTypePublishable", () => {
+  it("is publishable once the owning team has approved the season", () => {
+    const season = {
+      seasonType: SEASON_TYPE.REGULAR,
+      park: { hasTier1Dates: true },
+      informationSvcApproved: false,
+      reservationSvcApproved: true,
+    };
+
+    expect(
+      isDateTypePublishable({ dateTypeNumber: DATE_TYPE.TIER_1, season }),
+    ).toBe(true);
+    expect(
+      isDateTypePublishable({
+        dateTypeNumber: DATE_TYPE.PARK_GATE_OPEN,
+        season,
+      }),
+    ).toBe(false);
+  });
+
+  it("uses the Feature's owner for Facility available dates", () => {
+    const season = {
+      seasonType: SEASON_TYPE.REGULAR,
+      parkArea: {},
+      informationSvcApproved: true,
+      reservationSvcApproved: false,
+    };
+
+    expect(
+      isDateTypePublishable({
+        dateTypeNumber: DATE_TYPE.OPERATION,
+        season,
+        dateable: { inReservationSystem: false },
+      }),
+    ).toBe(true);
+    expect(
+      isDateTypePublishable({
+        dateTypeNumber: DATE_TYPE.OPERATION,
+        season,
+        dateable: { inReservationSystem: true },
+      }),
+    ).toBe(false);
+  });
+
+  it("uses the season status for calculated Feature Winter fee dates", () => {
+    const season = { seasonType: SEASON_TYPE.WINTER, feature: {} };
+
+    function publishable(status) {
+      return isDateTypePublishable({
+        dateTypeNumber: DATE_TYPE.WINTER_FEE,
+        season: { ...season, status },
+      });
+    }
+
+    expect(publishable(SEASON_STATUS.APPROVED)).toBe(true);
+    expect(publishable(SEASON_STATUS.PUBLISHED)).toBe(true);
+    expect(publishable(SEASON_STATUS.PENDING_REVIEW)).toBe(false);
+  });
+
+  it("is never publishable for date types that aren't collected in DOOT", () => {
+    const season = {
+      seasonType: SEASON_TYPE.REGULAR,
+      feature: {},
+      status: SEASON_STATUS.APPROVED,
+      informationSvcApproved: true,
+      reservationSvcApproved: true,
+    };
+
+    expect(
+      isDateTypePublishable({
+        dateTypeNumber: DATE_TYPE.FIRST_COME_FIRST_SERVED,
+        season,
+      }),
+    ).toBe(false);
   });
 });
