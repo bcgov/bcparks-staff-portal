@@ -199,8 +199,8 @@ describe("getSeasonApprovalRequirements", () => {
     });
   });
 
-  it("ignores the ParkArea's own inReservationSystem flag", () => {
-    // Only the Features' flags decide the owners of an Area form's dates
+  it("requires both teams when the ParkArea and Feature flags differ", () => {
+    // The Feature's dates are IS-owned, and the ParkArea's own flag adds RS
     const season = {
       seasonType: SEASON_TYPE.REGULAR,
       parkArea: {
@@ -211,19 +211,19 @@ describe("getSeasonApprovalRequirements", () => {
 
     expect(getSeasonApprovalRequirements({ season })).toEqual({
       requiresInformationSvcApproval: true,
-      requiresReservationSvcApproval: false,
+      requiresReservationSvcApproval: true,
     });
   });
 
-  it("falls back to Information Services for a ParkArea with no Features", () => {
+  it("requires only Reservation Services for an RS ParkArea with no Features", () => {
     const season = {
       seasonType: SEASON_TYPE.REGULAR,
       parkArea: { inReservationSystem: true, features: [] },
     };
 
     expect(getSeasonApprovalRequirements({ season })).toEqual({
-      requiresInformationSvcApproval: true,
-      requiresReservationSvcApproval: false,
+      requiresInformationSvcApproval: false,
+      requiresReservationSvcApproval: true,
     });
   });
 

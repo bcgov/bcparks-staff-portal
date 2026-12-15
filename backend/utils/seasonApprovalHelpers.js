@@ -237,7 +237,8 @@ function getSeasonOwnedDateTypes(season, hasGateInfo) {
 /**
  * Calculates all team approval requirements from data supplied by the caller.
  * A season needs approval from every team that owns one of its date types.
- * Gate open hours also need Information Services approval on regular seasons.
+ * Gate open hours also need Information Services approval on regular seasons,
+ * and a ParkArea's own inReservationSystem flag adds the matching team.
  * @param {Object} params Inputs used to determine approval requirements
  * @param {Season} params.season Season with park/parkArea/feature associations
  * @param {Object|null} params.gateDetail Current gate detail
@@ -272,6 +273,16 @@ export function getSeasonApprovalRequirements({
 
   // Gate open hours are gate details, not a date type, and IS always reviews them
   if (hasGateInfo) owners.add(APPROVAL_TEAM.INFORMATION_SERVICES);
+
+  // The ParkArea's own inReservationSystem flag doesn't own any date type, but it
+  // still adds a required reviewer, so Area forms keep their existing approvers.
+  if (season.parkArea) {
+    owners.add(
+      season.parkArea.inReservationSystem === true
+        ? APPROVAL_TEAM.RESERVATION_SERVICES
+        : APPROVAL_TEAM.INFORMATION_SERVICES,
+    );
+  }
 
   const requiresInformationSvcApproval = owners.has(
     APPROVAL_TEAM.INFORMATION_SERVICES,
