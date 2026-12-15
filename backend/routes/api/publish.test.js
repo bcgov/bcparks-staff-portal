@@ -178,6 +178,78 @@ describe("publish gate snapshots", () => {
   );
 });
 
+describe("publish payload gate info", () => {
+  it.each([
+    ["park", { orcs: 123 }],
+    ["parkArea", { orcsAreaNumber: "123-1" }],
+    ["feature", { orcsFeatureNumber: "123-2" }],
+  ])(
+    "includes gateInfo for regular %s seasons and omits it for winter",
+    async (entityType, expectedKey) => {
+      const entity = {
+        orcs: "123",
+        orcsAreaNumber: "123-1",
+        orcsFeatureNumber: "123-2",
+        dateableId: 12,
+        gateDetails: {
+          ...gateDetail,
+          toJSON: vi.fn().mockReturnValue(gateDetail),
+        },
+        getFeatures: vi.fn().mockResolvedValue([]),
+      };
+
+      Season.findAll
+        .mockResolvedValueOnce([
+          {
+            id: 1,
+            operatingYear: 2026,
+            seasonType: SEASON_TYPE.REGULAR,
+            [entityType]: entity,
+          },
+          {
+            id: 2,
+            operatingYear: 2026,
+            seasonType: SEASON_TYPE.WINTER,
+            [entityType]: entity,
+          },
+        ])
+        .mockResolvedValueOnce([
+          { id: 1, changeLogs: [] },
+          { id: 2, changeLogs: [] },
+        ]);
+      const res = { send: vi.fn() };
+
+      await publishHandler(
+        { body: { seasonIds: [1, 2] }, user: { id: 2 } },
+        res,
+      );
+
+      const [regularItem, winterItem] =
+        queueStrapiTask.mock.calls[0][0].jsonData;
+
+      expect(regularItem).toMatchObject({
+        ...expectedKey,
+        seasonType: SEASON_TYPE.REGULAR,
+        gateInfo: {
+          hasGate: false,
+          gateOpenTime: null,
+          gateCloseTime: null,
+          gateOpensAtDawn: false,
+          gateClosesAtDusk: false,
+          gateOpen24Hours: true,
+          gateNote: "",
+        },
+      });
+      expect(winterItem).toMatchObject({
+        ...expectedKey,
+        seasonType: SEASON_TYPE.WINTER,
+      });
+      expect(winterItem).not.toHaveProperty("gateInfo");
+      expect(res.send).toHaveBeenCalledOnce();
+    },
+  );
+});
+
 describe("training environment", () => {
   it("publishes seasons locally without queuing a Strapi task", async () => {
     vi.stubEnv("BCPARKS_ENVIRONMENT", "training");
