@@ -6,7 +6,7 @@ Install `helm` CLI from https://helm.sh/docs/intro/install/
 
 ## Deploying
 
-Run the following commands from the `helm/tools` directory.
+Run the following commands from the `infrastructure/helm/tools` directory.
 
 ### Installing
 
@@ -22,9 +22,16 @@ helm -n a7dd13-tools upgrade  bcparks-tools .
 
 ### Teardown
 
-```sh
-helm -n a7dd13-tools uninstall bcparks-tools
-```
+> [!CAUTION]
+> `uninstall` removes every resource the tools chart created.
+>
+> There are deliberately no copy-and-paste commands here. Type the command yourself, using the namespace and release from the table:
+>
+> `helm -n <namespace> uninstall <release>`
+
+| Environment | Namespace      | Release         |
+| ----------- | -------------- | --------------- |
+| Tools       | `a7dd13-tools` | `bcparks-tools` |
 
 ## Allow service accounts to pull images from tools.
 
