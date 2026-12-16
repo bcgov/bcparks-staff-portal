@@ -143,7 +143,9 @@ export function isFeatureWinterSeason(season) {
  * @param {Object} params Inputs used to determine the owner
  * @param {number} params.dateTypeNumber Date type number from constants/dateType.js
  * @param {Season} params.season Season with park/parkArea/feature associations
- * @param {Object|null} [params.dateable] Park or Feature that owns the date range
+ * @param {Object|null} [params.dateable] Park or Feature that owns the date range.
+ * Defaults to the season's Feature. ParkArea seasons must pass the Feature, because
+ * Features in the same area can have different owners.
  * @returns {string|null} APPROVAL_TEAM value, or null when no team approves the date type
  */
 export function getDateTypeOwner({ dateTypeNumber, season, dateable = null }) {
@@ -165,7 +167,7 @@ export function getDateTypeOwner({ dateTypeNumber, season, dateable = null }) {
     case DATE_TYPE.OPERATION:
     case DATE_TYPE.RESERVATION:
     case DATE_TYPE.BACKCOUNTRY_REGISTRATION:
-      return dateable?.inReservationSystem === true
+      return (dateable ?? season?.feature)?.inReservationSystem === true
         ? APPROVAL_TEAM.RESERVATION_SERVICES
         : APPROVAL_TEAM.INFORMATION_SERVICES;
 
@@ -314,7 +316,7 @@ export function getSeasonApprovalRequirements({
  * @param {Object} params Inputs used to determine whether the date type is publishable
  * @param {number} params.dateTypeNumber Date type number from constants/dateType.js
  * @param {Season} params.season Season with status, team approval flags and park/parkArea/feature associations
- * @param {Object|null} [params.dateable] Park or Feature that owns the date range
+ * @param {Object|null} [params.dateable] Park or Feature that owns the date range. Defaults to the season's Feature
  * @returns {boolean} True when the owning team has approved the season
  */
 export function isDateTypePublishable({

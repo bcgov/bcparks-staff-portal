@@ -368,6 +368,22 @@ describe("isDateTypePublishable", () => {
     ).toBe(false);
   });
 
+  it("falls back to the season's Feature when no dateable is given", () => {
+    const season = {
+      seasonType: SEASON_TYPE.REGULAR,
+      feature: { inReservationSystem: true },
+      informationSvcApproved: false,
+      reservationSvcApproved: true,
+    };
+
+    expect(
+      getDateTypeOwner({ dateTypeNumber: DATE_TYPE.OPERATION, season }),
+    ).toBe(RS);
+    expect(
+      isDateTypePublishable({ dateTypeNumber: DATE_TYPE.OPERATION, season }),
+    ).toBe(true);
+  });
+
   it("uses the season status for calculated Feature Winter fee dates", () => {
     const season = { seasonType: SEASON_TYPE.WINTER, feature: {} };
 
