@@ -20,6 +20,10 @@ export default (sequelize) => {
         foreignKey: "seasonChangeLogId",
         as: "seasonChangeLogs",
       });
+      SeasonChangeLog.hasMany(models.PublishingStatus, {
+        foreignKey: "seasonChangeLogId",
+        as: "publishingStatuses",
+      });
     }
   }
   SeasonChangeLog.init(

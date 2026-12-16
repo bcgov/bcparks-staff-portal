@@ -46,6 +46,11 @@ export default (sequelize) => {
         foreignKey: "seasonId",
         as: "dateRanges",
       });
+
+      Season.hasMany(models.PublishingStatus, {
+        foreignKey: "seasonId",
+        as: "publishingStatuses",
+      });
     }
   }
 
