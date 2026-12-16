@@ -344,6 +344,7 @@ export default function AdvisorySummaryView({
         {advisory.description && (
           <Field label="Description">
             <div
+              className="summary-html-content"
               dangerouslySetInnerHTML={{ __html: advisory.description }}
             ></div>
           </Field>
@@ -357,6 +358,7 @@ export default function AdvisorySummaryView({
                 {advisory.standardMessages.map((m, index) => (
                   <div
                     key={index}
+                    className="summary-html-content"
                     dangerouslySetInnerHTML={{ __html: m.description }}
                   ></div>
                 ))}
