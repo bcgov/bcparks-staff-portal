@@ -13,6 +13,11 @@ export default (sequelize) => {
         as: "changeLogs",
       });
 
+      User.hasMany(models.PublishingStatus, {
+        foreignKey: "userId",
+        as: "publishingStatuses",
+      });
+
       // Each User can have many UserAccessGroup associations to assocate with many AccessGroups
       User.hasMany(models.UserAccessGroup, {
         foreignKey: "userId",
