@@ -228,8 +228,11 @@ const LICENSE_KEY = process.env.ADMINJS_RELATIONS_LICENSE_KEY;
 // buttons this adds to the record header and list menu are hidden by ADMIN_CSS.
 const DELETE_RELATION_ACTION = { isVisible: true };
 
-// Hides the deleteRelation buttons (see DELETE_RELATION_ACTION)
-const ADMIN_CSS = '[data-css$="-deleteRelation-button"] { display: none; }';
+// Hides the deleteRelation buttons (see DELETE_RELATION_ACTION). !important
+// beats the design-system Button's display rule, which has equal specificity
+// and is injected later.
+const ADMIN_CSS =
+  '[data-css$="-deleteRelation-button"] { display: none !important; }';
 
 // Only unassign on the relation tabs; records are deleted from their own lists
 const UNASSIGN_ONLY = {
