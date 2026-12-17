@@ -31,9 +31,18 @@ export default (sequelize) => {
     {
       startDate: DataTypes.DATEONLY,
       endDate: DataTypes.DATEONLY,
-      dateTypeId: DataTypes.INTEGER,
-      dateableId: DataTypes.INTEGER,
-      seasonId: DataTypes.INTEGER,
+      dateTypeId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+      },
+      dateableId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+      },
+      seasonId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+      },
     },
     {
       sequelize,

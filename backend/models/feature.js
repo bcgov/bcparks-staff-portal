@@ -49,8 +49,14 @@ export default (sequelize) => {
   }
   Feature.init(
     {
-      name: DataTypes.STRING,
-      parkId: DataTypes.INTEGER,
+      name: {
+        type: DataTypes.STRING,
+        allowNull: false,
+      },
+      parkId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+      },
       featureTypeId: {
         type: DataTypes.INTEGER,
         allowNull: false,
@@ -60,13 +66,25 @@ export default (sequelize) => {
           },
         },
       },
+      publishableId: {
+        type: DataTypes.INTEGER,
+        unique: true,
+      },
       dateableId: {
         type: DataTypes.INTEGER,
         unique: true,
       },
-      hasReservations: DataTypes.BOOLEAN,
+      hasReservations: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      },
       parkAreaId: DataTypes.INTEGER,
-      active: DataTypes.BOOLEAN,
+      active: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: true,
+      },
 
       inReservationSystem: {
         type: DataTypes.BOOLEAN,

@@ -1,7 +1,7 @@
 import AdminJSExpress from "@adminjs/express";
 import AdminJS from "adminjs";
 import { owningRelationSettingsFeature } from "@adminjs/relations";
-import { buildFeature, ComponentLoader } from "adminjs";
+import { buildFeature, ComponentLoader, ValidationError } from "adminjs";
 import * as AdminJSSequelize from "@adminjs/sequelize";
 import Connect from "connect-pg-simple";
 import express from "express";
@@ -43,8 +43,44 @@ import {
   applyRolePermissions,
 } from "./adminKeycloak.js";
 
+// Postgres error codes for a delete blocked by rows that still refer to the
+// record: a foreign key with no delete rule, or ON DELETE SET NULL on a
+// NOT NULL column
+const BLOCKED_DELETE_ERROR_CODES = new Set(["23503", "23502"]);
+
+/**
+ * Sequelize adapter that shows blocked deletes as an error notice in AdminJS.
+ * The delete action only shows AdminJS ValidationErrors in the UI; other
+ * errors are only logged to the console.
+ */
+class SequelizeResource extends AdminJSSequelize.Resource {
+  /**
+   * Deletes a record, turning a blocked delete into a ValidationError.
+   * @param {string|number} id ID of the record to delete
+   * @returns {Promise<void>}
+   */
+  async delete(id) {
+    try {
+      await super.delete(id);
+    } catch (error) {
+      if (BLOCKED_DELETE_ERROR_CODES.has(error.parent?.code)) {
+        throw new ValidationError(
+          {},
+          {
+            message:
+              "This record can't be deleted because other records still use it. " +
+              `Delete or reassign those records first. (${error.message})`,
+          },
+        );
+      }
+
+      throw error;
+    }
+  }
+}
+
 AdminJS.registerAdapter({
-  Resource: AdminJSSequelize.Resource,
+  Resource: SequelizeResource,
   Database: AdminJSSequelize.Database,
 });
 
