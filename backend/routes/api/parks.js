@@ -26,6 +26,7 @@ import {
   fetchSeasonIdsWithGateHistory,
 } from "../../utils/seasonApprovalHelpers.js";
 import getCurrentSeasonIds from "../../utils/getCurrentSeasonIds.js";
+import { getPublishedSeasonIds } from "../../utils/publishingStatus.js";
 import * as DATE_TYPE from "../../constants/dateType.js";
 import * as SEASON_TYPE from "../../constants/seasonType.js";
 import * as USER_ROLES from "../../constants/userRoles.js";
@@ -141,10 +142,15 @@ async function fetchSeasonsByPublishableId(
     dateTypes.map((dateType) => [dateType.id, dateType]),
   );
   const dateRangesBySeasonId = _.groupBy(dateRanges, "seasonId");
+  const publishedSeasonIds = await getPublishedSeasonIds(
+    seasons.map((season) => season.id),
+  );
 
   return _.groupBy(
     seasons.map((season) => ({
       ...season,
+      // Published, and not edited since (the season status stays "approved")
+      isPublished: publishedSeasonIds.has(season.id),
       // seasonId and dateTypeId are only lookup keys, so they're left out of the output
       dateRanges: (dateRangesBySeasonId[season.id] || []).map((dateRange) => ({
         id: dateRange.id,
@@ -867,6 +873,7 @@ router.get(
           publishableId: season.publishableId,
           operatingYear: season.operatingYear,
           status: season.status,
+          isPublished: season.isPublished,
           informationSvcApproved: season.informationSvcApproved,
           reservationSvcApproved: season.reservationSvcApproved,
           readyToPublish: season.readyToPublish,

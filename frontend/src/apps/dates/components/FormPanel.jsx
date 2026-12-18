@@ -270,19 +270,8 @@ function SeasonForm({
     async function checkStatusAndPrompt() {
       hasShownStatusPrompt.current = true;
 
-      if (season.status === "approved") {
-        const proceed = await modal.open({
-          title: "Edit approved dates?",
-          message:
-            "Dates will need to be reviewed again to be approved. If reservations are already open, reservations may be affected.",
-          confirmButtonText: "Edit",
-          cancelButtonText: "Cancel",
-        });
-
-        if (!proceed) {
-          handleStatusCancelClose();
-        }
-      } else if (season.status === "published") {
+      // Published seasons keep the "approved" status, so check publishing first
+      if (season.isPublished) {
         const proceed = await modal.open({
           title: "Edit published dates?",
           message:
@@ -294,11 +283,29 @@ function SeasonForm({
         if (!proceed) {
           handleStatusCancelClose();
         }
+      } else if (season.status === STATUS.APPROVED.value) {
+        const proceed = await modal.open({
+          title: "Edit approved dates?",
+          message:
+            "Dates will need to be reviewed again to be approved. If reservations are already open, reservations may be affected.",
+          confirmButtonText: "Edit",
+          cancelButtonText: "Cancel",
+        });
+
+        if (!proceed) {
+          handleStatusCancelClose();
+        }
       }
     }
 
     checkStatusAndPrompt();
-  }, [season?.status, modal, handleStatusCancelClose, season]);
+  }, [
+    season?.status,
+    season?.isPublished,
+    modal,
+    handleStatusCancelClose,
+    season,
+  ]);
 
   // Derive the header text from the season data
   const yearHeaderText = useMemo(() => {
@@ -1017,6 +1024,7 @@ function SeasonForm({
               <div className="ms-3 mb-2">
                 <StatusBadge
                   status={season.status}
+                  published={Boolean(season.isPublished)}
                   informationSvcApproved={informationSvcApproved}
                   reservationSvcApproved={reservationSvcApproved}
                 />
@@ -1096,8 +1104,7 @@ function SeasonForm({
             setNotes={setNotes}
             previousNotes={season.changeLogs}
             optional={
-              season.status !== STATUS.APPROVED.value &&
-              season.status !== STATUS.PUBLISHED.value
+              season.status !== STATUS.APPROVED.value && !season.isPublished
             }
           />
 
@@ -1492,6 +1499,7 @@ FormPanel.propTypes = {
       seasonId: PropTypes.number.isRequired,
       level: PropTypes.string.isRequired,
       status: PropTypes.string,
+      isPublished: PropTypes.bool,
     }),
   ),
   onOpenForm: PropTypes.func,

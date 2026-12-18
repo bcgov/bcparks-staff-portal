@@ -18,6 +18,7 @@ import { APPROVED, PUBLISHED } from "../constants/seasonStatus.js";
 import consolidateRanges from "./consolidateDateRanges.js";
 import getOverlappingDateRanges from "./getOverlappingDateRanges.js";
 import hasApprovedOperationSeasonForFeature from "./hasApprovedOperationSeasonForFeature.js";
+import { markSeasonsUnpublished, SYSTEM_USER_ID } from "./publishingStatus.js";
 import toUtcDayTimestamp from "./toUtcDayTimestamp.js";
 
 const PROPAGATION_ALLOWED_STATUSES = [APPROVED, PUBLISHED];
@@ -436,6 +437,13 @@ async function syncWinterSeasonState({
   winterSeason.status = APPROVED;
   winterSeason.updatedAt = new Date();
   await winterSeason.save({ transaction });
+
+  // The derived season changed, so it has to be published again
+  // (this used to move it from "published" back to "approved")
+  await markSeasonsUnpublished([winterSeason.id], {
+    userId: SYSTEM_USER_ID,
+    transaction,
+  });
 }
 
 /**
@@ -462,7 +470,7 @@ async function syncWinterSeasonStateIfChanged({
     winterSeason.readyToPublish !== parkWinterReadyToPublish;
 
   // Only touch status/readyToPublish when something changed, so repeated runs
-  // (e.g. the cron task) don't move published seasons back to approved.
+  // (e.g. the cron task) don't make published seasons need publishing again.
   if (!rangesChanged && !readyToPublishChanged) {
     return;
   }

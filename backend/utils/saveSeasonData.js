@@ -2,6 +2,7 @@ import _ from "lodash";
 import { Op } from "sequelize";
 import * as DATE_TYPE from "../constants/dateType.js";
 import { GATE_DETAIL_ATTRIBUTES } from "./seasonDataHelpers.js";
+import { markSeasonsUnpublished } from "./publishingStatus.js";
 import {
   Season,
   DateRange,
@@ -213,6 +214,15 @@ export async function saveSeasonData({
     },
     { transaction },
   );
+
+  // Saving the form means it has to be approved and published again, so mark
+  // anything published as edited. (This used to move the season out of the
+  // "published" status.) The last published dates stay live until then.
+  await markSeasonsUnpublished([season.id], {
+    userId,
+    seasonChangeLogId: seasonChangeLog.id,
+    transaction,
+  });
 
   // Update the season object with the new status and readyToPublish values
   const saveSeason = updateStatus(season.id, newStatus, savedWithErrors, {
