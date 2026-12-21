@@ -10,7 +10,10 @@ import PropTypes from "prop-types";
 import "./Advisory.scss";
 import { parseISO } from "date-fns";
 import { useAuth } from "react-oidc-context";
-import { calculateAfterHours } from "@/apps/advisories/utils/advisoryUtil";
+import {
+  calculateAfterHours,
+  normalizeDescription,
+} from "@/apps/advisories/utils/advisoryUtil";
 import AdvisoryForm from "@/apps/advisories/components/AdvisoryForm";
 import { Loader } from "@/components/Loader";
 import { InlineAlert } from "@/components/InlineAlert";
@@ -1091,7 +1094,7 @@ export default function Advisory({ mode }) {
       const savedLinks = await saveLinks();
       const newAdvisory = {
         title: headline,
-        description,
+        description: normalizeDescription(description),
         revisionNumber: null, // Create a new record with no revision number
         isSafetyRelated,
         listingRank: listingRank ? Number.parseInt(listingRank, 10) : 0,
@@ -1206,7 +1209,7 @@ export default function Advisory({ mode }) {
       const savedLinks = await saveLinks();
       const updatedAdvisory = {
         title: headline,
-        description,
+        description: normalizeDescription(description),
         revisionNumber,
         isSafetyRelated,
         listingRank: listingRank ? Number.parseInt(listingRank, 10) : 0,
