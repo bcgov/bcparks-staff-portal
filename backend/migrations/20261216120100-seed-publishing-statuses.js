@@ -1,21 +1,21 @@
 // Seeds PublishingStatuses from seasons marked "published", following the
-// CMS-2143 seeding rules, then sets those seasons back to "approved".
+// CMS-2143 seeding rules except that every seeded row is recorded as the
+// System user at the migration time. Then sets those seasons back to
+// "approved".
 
-// Each published season with its most recent SeasonChangeLog. Seeded rows take
-// userId, createdAt and seasonChangeLogId from that log. With no log, they use
-// the System user (id 0), the migration time and no log.
+// Each published season with its most recent SeasonChangeLog. Seeded rows are
+// recorded as the System user (id 0) at the migration time, and link to that
+// log through seasonChangeLogId (null when the season has no log).
 const PUBLISHED_SEASONS_CTE = `
   WITH "publishedSeasons" AS (
     SELECT
       s.id AS "seasonId",
       s."seasonType",
       "latestLog".id AS "seasonChangeLogId",
-      COALESCE("latestLog"."userId", 0) AS "userId",
-      COALESCE("latestLog"."createdAt", NOW()) AS "createdAt",
       "latestLog"."gateDetailNewValue"
     FROM "Seasons" s
     LEFT JOIN LATERAL (
-      SELECT scl.id, scl."userId", scl."createdAt", scl."gateDetailNewValue"
+      SELECT scl.id, scl."gateDetailNewValue"
       FROM "SeasonChangeLogs" scl
       WHERE scl."seasonId" = s.id
       ORDER BY scl."createdAt" DESC, scl.id DESC
@@ -44,7 +44,7 @@ module.exports = {
         SELECT DISTINCT
           ps."seasonId", FALSE, dr."dateableId", dr."dateTypeId",
           1, TRUE, TRUE, '[]'::jsonb,
-          ps."userId", ps."seasonChangeLogId", ps."createdAt"
+          0, ps."seasonChangeLogId", NOW()
         FROM "publishedSeasons" ps
         JOIN "DateRanges" dr ON dr."seasonId" = ps."seasonId"
         WHERE dr."dateableId" IS NOT NULL
@@ -70,7 +70,7 @@ module.exports = {
         SELECT
           ps."seasonId", TRUE, NULL, NULL,
           1, TRUE, TRUE, '{}'::jsonb,
-          ps."userId", ps."seasonChangeLogId", ps."createdAt"
+          0, ps."seasonChangeLogId", NOW()
         FROM "publishedSeasons" ps
         WHERE ps."seasonType" = 'regular'
           AND ps."gateDetailNewValue" IS NOT NULL
