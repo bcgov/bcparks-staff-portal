@@ -20,8 +20,8 @@
   "author": "",
   "license": "ISC",
   "devDependencies": {
-    "@babel/core": "^7.29.17",
-    "@babel/eslint-parser": "^7.29.17",
+    "@babel/core": "^7.29.20",
+    "@babel/eslint-parser": "^7.29.20",
     "@babel/preset-react": "^7.29.17",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^9.39.5",
@@ -29,7 +29,7 @@
     "eslint-config-prettier": "^10.2.0",
     "globals": "^15.15.0",
     "nodemon": "^3.1.14",
-    "prettier": "3.10.2",
+    "prettier": "3.10.3",
     "vitest": "^5.0.5"
   },
   "dependencies": {
@@ -38,7 +38,7 @@
     "@adminjs/sequelize": "^4.1.1",
     "@date-fns/tz": "^1.5.0",
     "@dotenvx/dotenvx": "^1.75.1",
-    "@fast-csv/format": "^5.0.8",
+    "@fast-csv/format": "^5.1.2",
     "adminjs": "^7.8.17",
     "axios": "^1.22.0",
     "compression": "^1.8.2",
@@ -63,7 +63,7 @@
     "sequelize": "^6.37.8",
     "sequelize-cli": "^6.6.5",
     "tslib": "^2.9.1",
-    "write-excel-file": "^4.1.12"
+    "write-excel-file": "^4.1.18"
   },
   "engines": {
     "node": "24.x"
