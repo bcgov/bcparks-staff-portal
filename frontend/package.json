@@ -23,10 +23,10 @@
     "@digitalspace/bcparks-bootstrap-theme": "^1.4.6",
     "@fortawesome/fontawesome-svg-core": "^6.7.2",
     "@fortawesome/react-fontawesome": "^0.2.6",
-    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-query": "^5.108.8",
     "@vitejs/plugin-react-swc": "^4.3.3",
     "axios": "^1.22.0",
-    "ckeditor5": "^49.2.1",
+    "ckeditor5": "^49.3.1",
     "classnames": "^2.5.1",
     "date-fns": "^4.4.0",
     "file-saver": "^2.0.5",
@@ -48,11 +48,11 @@
     "react-select": "^5.10.2",
     "sass-embedded": "^1.109.0",
     "usehooks-ts": "^3.1.1",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "web-vitals": "^4.2.4"
   },
   "devDependencies": {
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^9.39.5",
@@ -62,7 +62,7 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^15.15.0",
-    "prettier": "3.10.2",
+    "prettier": "3.10.3",
     "vitest": "^5.0.5"
   },
   "engines": {
