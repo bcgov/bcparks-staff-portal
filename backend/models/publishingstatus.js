@@ -1,10 +1,8 @@
 import { Model, DataTypes } from "sequelize";
 
-// Publish state for a Season + Dateable + DateType, or for a regular season's
-// gate hours (isGateDetail = true, with null dateableId and dateTypeId).
-// Rows are never updated: each change adds a revision, and the current state
-// is the row with isLatestRevision = true. A key with no row has never been
-// published.
+// Publish state per Season + Dateable + DateType, or per regular season's gate
+// hours (isGateDetail). Each change adds a revision; the current one has
+// isLatestRevision = true.
 export default (sequelize) => {
   class PublishingStatus extends Model {
     // Helper method for defining associations.
@@ -89,7 +87,6 @@ export default (sequelize) => {
       sequelize,
       modelName: "PublishingStatus",
       tableName: "PublishingStatuses",
-      // Revisions are never updated, so there's no updatedAt
       timestamps: false,
     },
   );

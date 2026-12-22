@@ -32,7 +32,7 @@ import {
   Publishable,
   PublishingStatus,
   Season,
-  SeasonChangeLog,                                                                                                                                                                      
+  SeasonChangeLog,
   Section,
   User,
   UserAccessGroup,
@@ -1107,8 +1107,7 @@ const PendingReminderResource = {
   },
 };
 
-// Revisions are never updated or deleted (each change adds a new revision),
-// so the publish history is read-only here
+// Each change adds a new revision.
 const PublishingStatusResource = {
   resource: PublishingStatus,
   options: {

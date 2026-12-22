@@ -1,11 +1,8 @@
-// Seeds PublishingStatuses from seasons marked "published", following the
-// CMS-2143 seeding rules except that every seeded row is recorded as the
-// System user at the migration time. Then sets those seasons back to
-// "approved".
+// Seeds PublishingStatuses from "published" seasons, then sets
+// those seasons back to "approved". Seeded rows use the System user and the
+// migration time.
 
-// Each published season with its most recent SeasonChangeLog. Seeded rows are
-// recorded as the System user (id 0) at the migration time, and link to that
-// log through seasonChangeLogId (null when the season has no log).
+// Published seasons with their most recent SeasonChangeLog
 const PUBLISHED_SEASONS_CTE = `
   WITH "publishedSeasons" AS (
     SELECT
@@ -23,6 +20,13 @@ const PUBLISHED_SEASONS_CTE = `
     ) "latestLog" ON TRUE
     WHERE s.status = 'published'
   )
+`;
+
+// Matches only the rows this seed writes
+const SEEDED_ROWS_CONDITION = `
+  "revisionNumber" = 1
+  AND "userId" = 0
+  AND "publishedData" IN ('[]'::jsonb, '{}'::jsonb)
 `;
 
 /** @type {import('sequelize-cli').Migration} */
@@ -103,8 +107,8 @@ module.exports = {
         WHERE s.status = 'approved'
           AND (
             EXISTS (
-              SELECT 1 FROM "PublishingStatuses" ps
-              WHERE ps."seasonId" = s.id AND ps."isPublished"
+              SELECT 1 FROM "PublishingStatuses"
+              WHERE "seasonId" = s.id AND ${SEEDED_ROWS_CONDITION}
             )
             OR (
               SELECT scl."statusNewValue"
@@ -118,9 +122,11 @@ module.exports = {
         { transaction },
       );
 
-      await queryInterface.bulkDelete("PublishingStatuses", null, {
-        transaction,
-      });
+      // Keep revisions written after the seed
+      await queryInterface.sequelize.query(
+        `DELETE FROM "PublishingStatuses" WHERE ${SEEDED_ROWS_CONDITION};`,
+        { transaction },
+      );
     });
   },
 };
