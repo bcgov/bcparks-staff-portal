@@ -48,11 +48,22 @@ module.exports = {
           );
         }
       }
+
+      // SET NULL can't work on a NOT NULL column, so block the delete instead
+      await queryInterface.sequelize.query(
+        'ALTER TABLE "Seasons" DROP CONSTRAINT "Seasons_publishableId_fkey", ADD CONSTRAINT "Seasons_publishableId_fkey" FOREIGN KEY ("publishableId") REFERENCES "Publishables"(id) ON UPDATE CASCADE ON DELETE NO ACTION',
+        { transaction },
+      );
     });
   },
 
   async down(queryInterface) {
     await queryInterface.sequelize.transaction(async (transaction) => {
+      await queryInterface.sequelize.query(
+        'ALTER TABLE "Seasons" DROP CONSTRAINT "Seasons_publishableId_fkey", ADD CONSTRAINT "Seasons_publishableId_fkey" FOREIGN KEY ("publishableId") REFERENCES "Publishables"(id) ON UPDATE CASCADE ON DELETE SET NULL',
+        { transaction },
+      );
+
       for (const [table, columns] of Object.entries(NOT_NULL_COLUMNS)) {
         for (const column of columns) {
           await queryInterface.sequelize.query(
