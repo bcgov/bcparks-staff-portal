@@ -1,14 +1,43 @@
 .layout.main {
   display: flex;
   flex-direction: column;
+  position: relative;
   min-height: 100vh;
 
-  --top-nav-height: 4.5rem;
+  // 80px logo + padding + border
+  --top-nav-height: 90px;
+
+  // Fixed height of the test environment banner with the side nav.
+  // Fits one line of text, which is centred vertically.
+  --test-banner-height: 1.8rem;
+
+  // Height of the sticky header, plus the test environment banner
+  // where it shows (it isn't rendered in production)
+  --sticky-top-height: var(--top-nav-height);
+
+  &:has(> .test-env-banner) {
+    --sticky-top-height: calc(
+      var(--top-nav-height) + var(--test-banner-height)
+    );
+  }
 
   & > header {
     min-height: var(--top-nav-height);
     flex-wrap: nowrap;
     border-bottom: 2px solid var(--theme-primary-gold);
+
+    .navbar-toggler {
+      &-icon,
+      .close-icon {
+        width: 1.25em;
+        height: 1.25em;
+      }
+
+      .close-icon {
+        vertical-align: middle;
+        color: var(--typography-color-primary-invert);
+      }
+    }
 
     .logo-link {
       text-decoration: none;
@@ -25,12 +54,37 @@
     }
   }
 
-  & > main {
-    flex: 1;
+  // Keep the header in view so the side nav fits below it
+  &.has-sidebar > header {
+    position: sticky;
+    top: 0;
+    z-index: 1020; // Bootstrap $zindex-sticky
+    height: var(--top-nav-height);
   }
 
-  & > .alert {
-    background-color: var(--support-border-color-danger);
+  &.has-sidebar > .test-env-banner {
+    position: sticky;
+    top: var(--top-nav-height);
+    z-index: 1020; // Bootstrap $zindex-sticky
+    height: var(--test-banner-height);
+
+    // Keep the text on one line so the banner fits its fixed height.
+    // On narrow screens, the end of the text is cut off with an ellipsis.
+    .bcds-Alert-Banner--Container {
+      min-width: 0;
+    }
+
+    .bcds-Alert-Banner--Content {
+      display: block;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+
+  & > main {
+    flex: 1;
   }
 
   & > footer {

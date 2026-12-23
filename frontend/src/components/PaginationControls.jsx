@@ -13,8 +13,18 @@ export default function PaginationControls({
 }) {
   return (
     totalItems > 0 && (
-      <div className="d-flex flex-column flex-lg-row align-items-start align-items-lg-center">
-        <div className="d-flex align-items-center start-0">
+      <div className="d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-lg-between">
+        {/* Page numbers: left-aligned, and shown first on mobile */}
+        <PaginationBar
+          currentPage={currentPage}
+          totalItems={totalItems}
+          itemsPerPage={pageSize}
+          onPageChange={onPageChange}
+          className="my-3"
+        />
+
+        {/* Page size selector: right-aligned */}
+        <div className="d-flex align-items-center mb-3 mb-lg-0">
           <span className="me-2">{pageSizeLabel}</span>
           <select
             className="form-select form-select-sm"
@@ -29,14 +39,6 @@ export default function PaginationControls({
             ))}
           </select>
         </div>
-
-        <PaginationBar
-          currentPage={currentPage}
-          totalItems={totalItems}
-          itemsPerPage={pageSize}
-          onPageChange={onPageChange}
-          className="mx-lg-auto my-3"
-        />
       </div>
     )
   );

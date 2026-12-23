@@ -1,4 +1,4 @@
-import { format, parse } from "date-fns";
+import { format, isValid, parse, parseISO } from "date-fns";
 import { tz } from "@date-fns/tz";
 
 // Month, day, year
@@ -6,6 +6,13 @@ const DATE_FORMAT_DEFAULT = "MMMM d, yyyy";
 // Abbreviated day of the week, abbreviated month, day
 const DATE_FORMAT_SHORT = "EEE, MMM d";
 const DATE_FORMAT_SHORT_WITH_YEAR = "EEE, MMM d, yyyy";
+
+/**
+ * date-fns timezone context for BC time, for use as the `in` option.
+ * Uses a fixed UTC-7 offset (BC's permanent daylight time) instead of "America/Vancouver",
+ * because browsers with tz data older than 2026b would still use UTC-8 for BC winter times.
+ */
+export const BC_TIME_ZONE = tz("-07:00");
 
 export function formatDate(date) {
   return format(date, DATE_FORMAT_DEFAULT);
@@ -62,6 +69,20 @@ export function formatPreviousDateRange(dateRange) {
   return `${startDate} – ${endDate}`;
 }
 
+/**
+ * Converts a Date or ISO date string to a valid Date object.
+ * Date-only strings (e.g. "2026-05-01") are parsed as local midnight.
+ * @param {Date|string|null|undefined} value Date object or ISO date string
+ * @returns {Date|null} Date object, or null if the value is blank or invalid
+ */
+export function toValidDate(value) {
+  if (!value) return null;
+
+  const date = typeof value === "string" ? parseISO(value) : value;
+
+  return isValid(date) ? date : null;
+}
+
 // used to properly compare paths
 export function removeTrailingSlash(str) {
   if (str.endsWith("/")) {
@@ -97,9 +118,15 @@ export function dateToTimeString(date) {
  * Updates or adds a dateRangeAnnual in the provided array
  * @param {Array} annuals Array of dateRangeAnnual objects
  * @param {Object} updatedAnnual dateRangeAnnual object to update or add
+ * @param {Function} [isChanged] Returns true if the updated dateRangeAnnual differs from its saved version.
+ * Sets the "changed" flag. If omitted, the dateRangeAnnual is always marked as changed.
  * @returns {Array} A new array with the updated or added dateRangeAnnual
  */
-export function updateDateRangeAnnualsArray(annuals, updatedAnnual) {
+export function updateDateRangeAnnualsArray(
+  annuals,
+  updatedAnnual,
+  isChanged = () => true,
+) {
   const index = annuals.findIndex((annual) => {
     if (updatedAnnual?.id) {
       return annual.id === updatedAnnual.id;
@@ -113,8 +140,9 @@ export function updateDateRangeAnnualsArray(annuals, updatedAnnual) {
   if (index !== -1) {
     // Update existing
     const updated = [...annuals];
+    const mergedAnnual = { ...annuals[index], ...updatedAnnual };
 
-    updated[index] = { ...annuals[index], ...updatedAnnual, changed: true };
+    updated[index] = { ...mergedAnnual, changed: isChanged(mergedAnnual) };
     return updated;
   }
   // Add new, ensure tempId
@@ -123,16 +151,15 @@ export function updateDateRangeAnnualsArray(annuals, updatedAnnual) {
   if (!updatedAnnual.tempId) {
     annualToAdd = { ...updatedAnnual, tempId: crypto.randomUUID() };
   }
-  return [...annuals, { ...annualToAdd, changed: true }];
+  return [...annuals, { ...annualToAdd, changed: isChanged(annualToAdd) }];
 }
 
 /**
  * Formats when an error happened for error page messages, e.g. "2026-11-17 11:22:58 AM PCT".
- * Uses a fixed UTC-7 offset (BC's permanent daylight time) instead of "America/Vancouver",
- * because browsers with tz data older than 2026b would still show BC winter times at UTC-8.
+ * Uses BC time (fixed UTC-7), regardless of the browser's timezone.
  * @param {Date} date When the error happened
  * @returns {string} Formatted time with the "PCT" label
  */
 export function formatServerErrorTimestamp(date) {
-  return `${format(date, "yyyy-MM-dd h:mm:ss a", { in: tz("-07:00") })} PCT`;
+  return `${format(date, "yyyy-MM-dd h:mm:ss a", { in: BC_TIME_ZONE })} PCT`;
 }

@@ -31,12 +31,13 @@ import SummaryActionButton from "@/apps/advisories/components/SummaryActionButto
 import useAccess from "@/hooks/useAccess";
 import useAdvisoryMarkReviewed from "@/apps/advisories/hooks/useAdvisoryMarkReviewed";
 import useAdvisoryUnpublish from "@/apps/advisories/hooks/useAdvisoryUnpublish";
+import getFirstPublished from "@/apps/advisories/utils/getFirstPublished";
 
 export default function AdvisorySummary() {
   const { cmsData, setCmsData } = useContext(CmsDataContext);
   const globalFlashMessage = useContext(FlashMessageContext);
   const auth = useAuth();
-  const { hasAnyRole, ROLES } = useAccess();
+  const { checkAccess, ROLES } = useAccess();
   const { cmsGet } = useCms();
   const [isLoadingPage, setIsLoadingPage] = useState(true);
   const [isPublished, setIsPublished] = useState(false);
@@ -61,6 +62,8 @@ export default function AdvisorySummary() {
   const [currentSiteUrls, setCurrentSiteUrls] = useState("");
   const [isUnpublishing, setIsUnpublishing] = useState(false);
   const [isMarkingReviewed, setIsMarkingReviewed] = useState(false);
+  // All revisions of the advisory, loaded by the History section
+  const [advisoryRevisions, setAdvisoryRevisions] = useState([]);
 
   const isRequestingCms = useMemo(
     () => isUnpublishing || isMarkingReviewed,
@@ -326,7 +329,7 @@ export default function AdvisorySummary() {
   // Helper function to build a timestamp string with an actor name
   const buildTimestampString = useCallback((prefix, actorName, timestamp) => {
     if (!timestamp) return "";
-    const formattedDate = format(timestamp, "EEE, MMMM dd, yyyy h:mm aaa");
+    const formattedDate = format(timestamp, "EEE, MMM dd, yyyy h:mm aaa");
     const actorSuffix = actorName ? ` by ${actorName}` : "";
 
     return `${prefix} ${formattedDate}${actorSuffix}`;
@@ -343,39 +346,18 @@ export default function AdvisorySummary() {
     );
   }, [advisory.modifiedDate, advisory.modifiedByName, buildTimestampString]);
 
-  // Formatted string for "Posted..." timestamp, if any
-  const postingDateString = useMemo(() => {
-    if (!advisory.advisoryDate) return null;
+  // Formatted string for "First published..." timestamp, if it was ever published
+  const firstPublishedString = useMemo(() => {
+    const firstPublished = getFirstPublished(advisoryRevisions);
 
-    // Only display for published or scheduled advisories
-    if (advisoryStatusCode !== "SCH" && advisoryStatusCode !== "PUB") return "";
-
-    const prefix =
-      advisoryStatusCode === "PUB" ? "Posted" : "Scheduled posting";
-
-    return buildTimestampString(prefix, null, advisory.advisoryDate);
-  }, [advisory.advisoryDate, advisoryStatusCode, buildTimestampString]);
-
-  // Formatted string for "Reviewed..." timestamp, if any
-  const reviewedDateString = useMemo(() => {
-    if (!advisory.reviewedDate) return null;
-
-    // don't show reviewed info if it's the same as the modified info
-    if (advisory.reviewedByName === advisory.modifiedByName) {
-      return null;
-    }
+    if (!firstPublished) return null;
 
     return buildTimestampString(
-      "Reviewed",
-      advisory.reviewedByName,
-      advisory.reviewedDate,
+      "First published",
+      firstPublished.actorName,
+      firstPublished.date,
     );
-  }, [
-    advisory.reviewedDate,
-    advisory.reviewedByName,
-    advisory.modifiedByName,
-    buildTimestampString,
-  ]);
+  }, [advisoryRevisions, buildTimestampString]);
 
   // Determine if the advisory can be unpublished
   const canUnpublish = useMemo(() => {
@@ -387,7 +369,7 @@ export default function AdvisorySummary() {
   }, [advisoryStatusCode]);
 
   // Only approvers can mark advisories/closures as reviewed
-  const isApprover = hasAnyRole([ROLES.ADVISORY_APPROVER]);
+  const isApprover = checkAccess([ROLES.ADVISORY_APPROVER]);
 
   /**
    * Handles the "unpublish" action. Sends a request to the CMS to unpublish the
@@ -489,17 +471,19 @@ export default function AdvisorySummary() {
                               className="ms-2 advisory-status-badge"
                             ></StatusBadge>
                           </p>
-                          <h2>{advisory.title}</h2>
-
-                          {postingDateString && (
-                            <p className="mb-2">{postingDateString}</p>
-                          )}
+                          <h2 className="mb-3">{advisory.title}</h2>
 
                           {lastUpdatedString && (
-                            <p className="mb-2">{lastUpdatedString}</p>
+                            <p className="mb-2 text-secondary-grey">
+                              {lastUpdatedString}
+                            </p>
                           )}
 
-                          {reviewedDateString && <p>{reviewedDateString}</p>}
+                          {firstPublishedString && (
+                            <p className="text-secondary-grey">
+                              {firstPublishedString}
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -533,7 +517,7 @@ export default function AdvisorySummary() {
                           </>
                         )}
 
-                        {hasAnyRole([
+                        {checkAccess([
                           ROLES.ADVISORY_SUBMITTER,
                           ROLES.ADVISORY_APPROVER,
                         ]) && (
@@ -576,6 +560,7 @@ export default function AdvisorySummary() {
                           siteUrls,
                           handleOpenSnackBar,
                           showOriginalAdvisory,
+                          onHistoryLoaded: setAdvisoryRevisions,
                         }}
                       />
                     </div>

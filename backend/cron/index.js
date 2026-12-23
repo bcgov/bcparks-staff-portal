@@ -8,12 +8,14 @@ import { syncStrapiData } from "../tasks/import-strapi-data/index.js";
 import createSeasons from "../tasks/create-seasons/create-seasons.js";
 import createWinterSeasons from "../tasks/create-winter-seasons/create-winter-seasons.js";
 import createGateDetails from "../tasks/create-gate-details/create-gate-details.js";
+import recalculateWinterFeeDates from "../tasks/recalculate-winter-fee-dates/recalculate-winter-fee-dates.js";
 import { queueEmailReminders } from "../tasks/queue-email-reminders/queue-email-reminders.js";
 
 /**
  * Runs the scheduled data-maintenance jobs in a single transaction.
  * Imports Strapi data, ensures regular and winter seasons and date ranges exist
- * for newly imported entities, and ensures gate-detail records exist.
+ * for newly imported entities, recalculates derived Feature winter fee dates
+ * (clearing stale ones), and ensures gate-detail records exist.
  * @returns {Promise<void>} Resolves when all jobs have completed
  */
 async function runAllJobs() {
@@ -34,14 +36,28 @@ async function runAllJobs() {
     await createSeasons(currentDateCollectionYear - 1, transaction);
     await createSeasons(currentDateCollectionYear, transaction);
 
-    // Ensure winter seasons and date ranges exist for newly imported entities.
+    // Ensure winter seasons and date ranges exist for newly imported entities,
+    // then recalculate derived Feature winter fee dates.
     const currentWinterDateCollectionYear = await getCurrentDateCollectionYear(
       SEASON_TYPE.WINTER,
       transaction,
     );
 
-    await createWinterSeasons(currentWinterDateCollectionYear - 1, transaction);
-    await createWinterSeasons(currentWinterDateCollectionYear, transaction);
+    for (const winterYear of [
+      currentWinterDateCollectionYear - 1,
+      currentWinterDateCollectionYear,
+    ]) {
+      const { parkWinterSeasonIds = [] } = await createWinterSeasons(
+        winterYear,
+        transaction,
+      );
+
+      await recalculateWinterFeeDates(
+        winterYear,
+        parkWinterSeasonIds,
+        transaction,
+      );
+    }
 
     // Ensure gate-detail records exist for newly imported entities.
     await createGateDetails(transaction);

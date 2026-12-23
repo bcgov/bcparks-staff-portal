@@ -40,7 +40,7 @@ export function ActionButton({
 
 ActionButton.propTypes = {
   label: PropTypes.node.isRequired,
-  variant: PropTypes.oneOf(["primary", "secondary"]),
+  variant: PropTypes.oneOf(["primary", "secondary", "link"]),
   onClick: PropTypes.func,
   disabled: PropTypes.bool,
   hasLoader: PropTypes.bool,

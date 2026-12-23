@@ -106,7 +106,7 @@ export default async function importStrapiFeatures(transaction = null) {
         hasReservations,
         hasBackcountryPermits,
         hasDates,
-        hasWinterFee,
+        hasWinterFeeDates,
         datesCanSpan2Years,
         protectedArea,
         parkArea,
@@ -172,7 +172,7 @@ export default async function importStrapiFeatures(transaction = null) {
         inReservationSystem: inReservationSystem ?? false,
         hasReservations: hasReservations ?? false,
         hasBackcountryPermits: hasBackcountryPermits ?? false,
-        hasWinterFeeDates: hasWinterFee ?? false,
+        hasWinterFeeDates: hasWinterFeeDates ?? false,
         hasDates: hasDates ?? false,
         datesCanSpan2Years: datesCanSpan2Years ?? false,
         parkId,
@@ -185,7 +185,7 @@ export default async function importStrapiFeatures(transaction = null) {
         dootFeatureToSave.hasWinterFeeDates === false
       ) {
         console.warn(
-          `Winter fee flag removed for Feature ${parkFeatureName} (${orcsFeatureNumber}). Existing winter seasons may need manual review.`,
+          `Winter fee flag removed for Feature ${parkFeatureName} (${orcsFeatureNumber}). Derived winter fee dates will be cleared by winter fee propagation; the empty winter season remains.`,
         );
       }
 

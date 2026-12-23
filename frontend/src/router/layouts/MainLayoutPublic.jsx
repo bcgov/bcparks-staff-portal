@@ -3,20 +3,13 @@ import { Outlet } from "react-router-dom";
 import "./MainLayout.scss";
 import FlashMessage from "@/components/FlashMessage";
 import HeaderTitle from "@/components/HeaderTitle";
+import TestEnvBanner from "@/components/TestEnvBanner";
 import Footer from "@/components/Footer";
 import FlashMessageContext from "@/contexts/FlashMessageContext";
 import useFlashMessage from "@/hooks/useFlashMessage";
-import { Alert } from "react-bootstrap";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCircleExclamation } from "@fa-kit/icons/classic/regular";
 
 export default function MainLayoutPublic() {
   const globalFlashMessage = useFlashMessage();
-
-  // Check if the app is running in production
-  const isProduction =
-    typeof window !== "undefined" &&
-    window.location.hostname === "staff.bcparks.ca";
 
   const flashMessageContextValue = useMemo(
     () => ({
@@ -59,16 +52,7 @@ export default function MainLayoutPublic() {
           <HeaderTitle />
         </header>
 
-        {!isProduction && (
-          <Alert
-            variant="danger"
-            className="text-center text-white border-0 rounded-0 mb-0"
-          >
-            <FontAwesomeIcon className="me-2" icon={faCircleExclamation} />
-            Testing environment only. Information entered will not appear on the
-            live reservation site or on bcparks.ca.
-          </Alert>
-        )}
+        <TestEnvBanner />
 
         <main className="p-0 d-flex flex-column flex-md-row">
           {/* Use the layout with no sidebar for public pages page */}

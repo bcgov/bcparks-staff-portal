@@ -27,26 +27,32 @@ router.get(
       Section.findAll({
         attributes: ["id", "sectionNumber", "name"],
         order: [["name", "ASC"]],
+        raw: true,
       }),
       ManagementArea.findAll({
         attributes: ["id", "managementAreaNumber", "name"],
         order: [["name", "ASC"]],
+        raw: true,
       }),
       DateType.findAll({
         attributes: ["id", "dateTypeNumber", "name"],
         order: [["dateTypeNumber", "ASC"]],
+        raw: true,
       }),
       FeatureType.findAll({
         attributes: ["id", "featureTypeNumber", "rank", "name"],
         order: [["name", "ASC"]],
+        raw: true,
       }),
       AccessGroup.findAll({
         attributes: ["id", "name"],
         order: [["name", "ASC"]],
+        raw: true,
       }),
       ParkAreaType.findAll({
         attributes: ["id", "parkAreaTypeNumber", "rank", "name"],
         order: [["name", "ASC"]],
+        raw: true,
       }),
     ]);
 

@@ -34,6 +34,7 @@ export default function AdvisorySummaryView({
     siteUrls,
     handleOpenSnackBar,
     showOriginalAdvisory,
+    onHistoryLoaded,
   },
 }) {
   const publicUrl = getEnv("VITE_BCPARKS_PUBLIC_URL");
@@ -304,7 +305,7 @@ export default function AdvisorySummaryView({
 
       <section className="shown-on-public-site">
         <h3>Public advisory / closure content</h3>
-        <p>This information is displayed on the public website.</p>
+        <p>This information displays on the public website.</p>
 
         <Field label="Headline">
           <div dangerouslySetInnerHTML={{ __html: advisory.title }}></div>
@@ -343,6 +344,7 @@ export default function AdvisorySummaryView({
         {advisory.description && (
           <Field label="Description">
             <div
+              className="summary-html-content"
               dangerouslySetInnerHTML={{ __html: advisory.description }}
             ></div>
           </Field>
@@ -356,6 +358,7 @@ export default function AdvisorySummaryView({
                 {advisory.standardMessages.map((m, index) => (
                   <div
                     key={index}
+                    className="summary-html-content"
                     dangerouslySetInnerHTML={{ __html: m.description }}
                   ></div>
                 ))}
@@ -447,9 +450,11 @@ export default function AdvisorySummaryView({
           <Field label="Requested by">{advisory.submittedByName}</Field>
         )}
 
-        <Field label="Public safety related">
-          {advisory.isSafetyRelated ? "Yes" : "No"}
-        </Field>
+        {typeof advisory.isSafetyRelated === "boolean" && (
+          <Field label="Public safety related">
+            {advisory.isSafetyRelated ? "Yes" : "No"}
+          </Field>
+        )}
 
         {advisory.note && (
           <Field label="Internal notes">
@@ -464,6 +469,7 @@ export default function AdvisorySummaryView({
           latestRevisionNumber={advisory.revisionNumber}
           advisoryNumber={advisory.advisoryNumber}
           reviewedDate={advisory.reviewedDate}
+          onHistoryLoaded={onHistoryLoaded}
         />
       </section>
     </>
@@ -478,5 +484,6 @@ AdvisorySummaryView.propTypes = {
     siteUrls: PropTypes.string,
     handleOpenSnackBar: PropTypes.func.isRequired,
     showOriginalAdvisory: PropTypes.bool,
+    onHistoryLoaded: PropTypes.func,
   }).isRequired,
 };

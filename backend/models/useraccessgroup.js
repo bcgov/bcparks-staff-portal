@@ -33,6 +33,7 @@ export default (sequelize) => {
       accessGroupId: {
         type: DataTypes.INTEGER,
         allowNull: false,
+        unique: "UserAccessGroups_accessGroupId_userId_unique",
         references: {
           model: "AccessGroups",
           key: "id",
@@ -42,6 +43,7 @@ export default (sequelize) => {
       userId: {
         type: DataTypes.INTEGER,
         allowNull: false,
+        unique: "UserAccessGroups_accessGroupId_userId_unique",
         references: {
           model: "Users",
           key: "id",

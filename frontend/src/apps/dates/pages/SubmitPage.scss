@@ -1,0 +1,6 @@
+// Left-aligned, but capped at Bootstrap's widest .container width,
+// so park names and dates stay close together on large screens.
+.container-fluid.submit-container {
+  max-width: 1320px;
+  margin-left: 0;
+}

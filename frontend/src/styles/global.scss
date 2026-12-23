@@ -87,6 +87,11 @@ header.page-header {
     top: 0.75rem;
     pointer-events: none;
   }
+
+  // grey out the icon when the input is disabled
+  &:has(:disabled) .append-content {
+    color: var(--icons-color-disabled);
+  }
 }
 
 // required field label
@@ -99,16 +104,23 @@ header.page-header {
 
 // override bootstrap theme's text hover color
 :root {
-  --bs-link-hover-color: var(--surface-color-primary-hover);
+  // BC Design System link hover colour
+  --bs-link-hover-color: var(--surface-color-border-active);
   --bs-btn-hover-color: var(--surface-color-primary-hover);
 }
+
+// match the BC Design System link underline spacing
+a {
+  text-underline-offset: var(--layout-padding-hair);
+}
+
 a:hover {
   text-decoration: underline;
 }
 
 a:hover,
 a:not(.btn):focus {
-  color: var(--surface-color-primary-hover);
+  color: var(--bs-link-hover-color);
 }
 
 // custom bootstrap button style: "text"
@@ -197,6 +209,18 @@ a:not(.btn):focus {
 .form-control.is-invalid {
   // don't show the circle icon; we'll append a FontAwesomeIcon
   background-image: none;
+}
+
+// BC design system disabled input style: grey fill and text, not-allowed cursor
+.form-control:disabled {
+  background-color: var(--surface-color-forms-disabled);
+  color: var(--typography-color-disabled);
+  cursor: not-allowed;
+
+  // placeholders (e.g. "Dawn"/"Dusk" in gate times) are styled separately by Bootstrap
+  &::placeholder {
+    color: var(--typography-color-disabled);
+  }
 }
 
 // override bootstrap theme styles: don't shrink radio/checkbox labels

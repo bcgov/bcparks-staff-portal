@@ -35,6 +35,7 @@ export default (sequelize) => {
       accessGroupId: {
         type: DataTypes.INTEGER,
         allowNull: false,
+        unique: "AccessGroupParks_accessGroupId_parkId_unique",
         references: {
           model: "AccessGroups",
           key: "id",
@@ -44,6 +45,7 @@ export default (sequelize) => {
       parkId: {
         type: DataTypes.INTEGER,
         allowNull: false,
+        unique: "AccessGroupParks_accessGroupId_parkId_unique",
         references: {
           model: "Parks",
           key: "id",

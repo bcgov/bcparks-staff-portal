@@ -23,6 +23,7 @@ import * as DATE_TYPE from "../../constants/dateType.js";
 // Select the relevant attributes for Feature records
 const FEATURE_ATTRIBUTES = [
   "id",
+  "name",
   "dateableId",
   "publishableId",
   "hasReservations",
@@ -39,6 +40,22 @@ const FEATURE_ATTRIBUTES = [
  */
 function getDateRangeKey(seasonId, dateableId, dateTypeId) {
   return `${seasonId}-${dateableId}-${dateTypeId}`;
+}
+
+/**
+ * Checks that a Feature has a Dateable, and logs the Feature if it doesn't.
+ * Features without a Dateable can't have DateRanges, so they're skipped.
+ * @param {Object} feature Feature record with id, name, and dateableId
+ * @param {number} seasonId ID of the Season being populated, for the log message
+ * @returns {boolean} True if the Feature has a Dateable
+ */
+function hasDateable(feature, seasonId) {
+  if (feature.dateableId) return true;
+
+  console.log(
+    `Skipping Feature ${feature.id} (${feature.name}) for Season ${seasonId}: no dateableId`,
+  );
+  return false;
 }
 
 /**
@@ -185,6 +202,9 @@ export async function populateBlankDateRangesForYear(
       // and applicable date types
       if (season.parkArea) {
         return season.parkArea.features.flatMap((feature) => {
+          // Skip features with no Dateable, which can't have DateRanges
+          if (!hasDateable(feature, season.id)) return [];
+
           const dateTypes = getFeatureDateTypesForSeason(
             feature,
             featureDateTypesByDateTypeId,
@@ -202,6 +222,10 @@ export async function populateBlankDateRangesForYear(
       // If the season is for a Feature, add its ID for all applicable date types
       if (season.feature) {
         const feature = season.feature;
+
+        // Skip a feature with no Dateable, which can't have DateRanges
+        if (!hasDateable(feature, season.id)) return [];
+
         const dateTypes = getFeatureDateTypesForSeason(
           feature,
           featureDateTypesByDateTypeId,

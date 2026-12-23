@@ -38,6 +38,10 @@ import globalFlashMessageContext from "@/contexts/FlashMessageContext";
 import * as STATUS from "@/constants/seasonStatus";
 import * as SEASON_TYPE from "@/apps/dates/constants/seasonType";
 import { findNextForm } from "@/apps/dates/utils/getEditableFormList";
+import {
+  isDateRangeChanged as isDateRangeChangedFromSaved,
+  isDateRangeAnnualChanged as isDateRangeAnnualChangedFromSaved,
+} from "@/apps/dates/utils/isChangedFromSaved";
 import { formatServerErrorTimestamp } from "@/utils";
 import "./FormPanel.scss";
 
@@ -48,15 +52,15 @@ function Buttons({
   onSaveAndContinue,
   onSubmit,
   onApprove,
-  approver,
-  submitter,
-  parkOperator = false,
   loading = false,
   savingAction = null,
   disableDraftButton = false,
   disablePrimaryActionButton = false,
   continueToNext = false,
 }) {
+  const { ROLES, checkAccess, isParkOperator, isRegionalStaff } = useAccess();
+  const approver = checkAccess([ROLES.DOOT_APPROVER]);
+
   return (
     <div className={classNames("d-flex", "flex-column", "d-sm-block", "gap-2")}>
       <ActionButton
@@ -69,7 +73,7 @@ function Buttons({
       />
 
       {/* Show the Save draft and continue button for park operators when continuing to the next form */}
-      {parkOperator && continueToNext && (
+      {isParkOperator && continueToNext && (
         <ActionButton
           label="Save draft and continue"
           onClick={onSaveAndContinue}
@@ -92,10 +96,14 @@ function Buttons({
         />
       )}
 
-      {/* Show the Submit button for submitters, but hide it for approvers */}
-      {submitter && !approver && (
+      {/* Show the Submit button for regional staff (submitters who aren't approvers) */}
+      {isRegionalStaff && (
         <ActionButton
-          label={continueToNext ? "Submit to HQ and continue" : "Submit to HQ"}
+          label={
+            continueToNext
+              ? "Approve, submit to HQ, and continue"
+              : "Approve and submit to HQ"
+          }
           onClick={onSubmit}
           className={classNames("form-btn", "me-0", "me-sm-2")}
           disabled={loading || disablePrimaryActionButton}
@@ -111,9 +119,6 @@ Buttons.propTypes = {
   onSaveAndContinue: PropTypes.func.isRequired,
   onSubmit: PropTypes.func.isRequired,
   onApprove: PropTypes.func.isRequired,
-  approver: PropTypes.bool.isRequired,
-  submitter: PropTypes.bool.isRequired,
-  parkOperator: PropTypes.bool,
   loading: PropTypes.bool,
   savingAction: PropTypes.oneOf([
     "draft",
@@ -149,12 +154,9 @@ function SeasonForm({
   const flashMessage = useContext(globalFlashMessageContext);
 
   // Hooks
-  const { ROLES, checkAccess } = useAccess();
-  const approver = checkAccess(ROLES.DOOT_APPROVER);
-  const submitter = checkAccess(ROLES.DOOT_SUBMITTER);
-  // Park operators are contributors who aren't also submitters or approvers.
-  const parkOperator =
-    checkAccess(ROLES.DOOT_CONTRIBUTOR) && !approver && !submitter;
+  const { ROLES, checkAccess, isParkOperator: parkOperator } = useAccess();
+  const approver = checkAccess([ROLES.DOOT_APPROVER]);
+  const submitter = checkAccess([ROLES.DOOT_SUBMITTER]);
 
   const [data, setData] = useState(null);
   const [notes, setNotes] = useState("");
@@ -186,30 +188,6 @@ function SeasonForm({
 
   // Track form submission state: run more validation rules after the first submit
   const [submitted, setSubmitted] = useState(false);
-  const validationContext = useMemo(
-    () => ({ level, notes, submitted }),
-    [level, notes, submitted],
-  );
-  const validation = useValidation(data, validationContext);
-
-  const INTERNAL_NOTES_ERROR_ID = validation.elements.INTERNAL_NOTES.id;
-
-  // Show validation summary only after submit/approve attempts.
-  const shouldShowErrorSummary = useMemo(() => {
-    if (!submitted) return false;
-
-    return validation.errors.length > 0;
-  }, [submitted, validation.errors]);
-
-  // Controls the "Submit anyway"
-  // Only show it when there are errors beyond internal notes
-  const shouldShowSubmitAnyway = useMemo(() => {
-    if (!shouldShowErrorSummary) return false;
-
-    return validation.errors.some(
-      (error) => error.id !== INTERNAL_NOTES_ERROR_ID,
-    );
-  }, [shouldShowErrorSummary, validation.errors, INTERNAL_NOTES_ERROR_ID]);
 
   const { sendData: sendSave, loading: sendingSave } = useApiPost(
     `/seasons/${seasonId}/save/`,
@@ -363,12 +341,12 @@ function SeasonForm({
     return title;
   }, [level, season, seasonMetadata]);
 
-  const dateTypesByStrapiId = useMemo(
+  const dateTypesByNumber = useMemo(
     () => keyBy(seasonMetadata?.dateTypes || [], "dateTypeNumber"),
     [seasonMetadata],
   );
   // Find the "Park gate open" date type id
-  const gateTypeId = dateTypesByStrapiId[1]?.id;
+  const gateTypeId = dateTypesByNumber[1]?.id;
 
   // Build a map of Dateable IDs to their Feature names, for display in the Error Summary
   const dateableNames = useMemo(() => {
@@ -414,6 +392,57 @@ function SeasonForm({
   const addDeletedDateRangeId = useCallback((id) => {
     setDeletedDateRangeIds((prev) => [...prev, id]);
   }, []);
+
+  // Saved date ranges from the API, by ID.
+  // Date range IDs are unique, so collect them from every Dateable in the season.
+  const savedDateRangesById = useMemo(() => {
+    const savedSeason = apiData?.current;
+
+    if (!savedSeason) return {};
+
+    const dateables = [
+      savedSeason.park?.dateable,
+      savedSeason.parkArea?.dateable,
+      ...(savedSeason.parkArea?.features ?? []).map(
+        (feature) => feature.dateable,
+      ),
+      savedSeason.feature?.dateable,
+    ];
+
+    return keyBy(
+      dateables.flatMap((dateable) => dateable?.dateRanges ?? []),
+      "id",
+    );
+  }, [apiData]);
+
+  // Saved "Dates are the same every year" settings from the API, by ID
+  const savedDateRangeAnnualsById = useMemo(
+    () => keyBy(apiData?.current?.dateRangeAnnuals ?? [], "id"),
+    [apiData],
+  );
+
+  // Checks if a date range differs from its saved version.
+  // The season forms use this to set the "changed" flag, so changing a value back clears it.
+  const isDateRangeChanged = useCallback(
+    (dateRange) =>
+      isDateRangeChangedFromSaved(
+        dateRange,
+        dateRange.id ? savedDateRangesById[dateRange.id] : null,
+      ),
+    [savedDateRangesById],
+  );
+
+  // Checks if a "Dates are the same every year" setting differs from its saved version
+  const isDateRangeAnnualChanged = useCallback(
+    (dateRangeAnnual) =>
+      isDateRangeAnnualChangedFromSaved(
+        dateRangeAnnual,
+        dateRangeAnnual.id
+          ? savedDateRangeAnnualsById[dateRangeAnnual.id]
+          : null,
+      ),
+    [savedDateRangeAnnualsById],
+  );
 
   // Memoize the updated data for saving or detecting changes
   const changesPayload = useMemo(() => {
@@ -508,6 +537,26 @@ function SeasonForm({
     isEditingPublishedSeason,
   ]);
 
+  // True if any dates, date annuals, or gate details differ from the saved season
+  const hasDateChanges = useMemo(() => {
+    if (!season || !changesPayload) return false;
+
+    if (changesPayload.dateRanges.length) return true;
+    if (changesPayload.deletedDateRangeIds.length) return true;
+    if (changesPayload.dateRangeAnnuals.length) return true;
+
+    // Gate details only apply to regular seasons
+    return (
+      season.seasonType === SEASON_TYPE.REGULAR &&
+      !isEqual(changesPayload.gateDetail, apiData?.current?.gateDetail)
+    );
+  }, [season, changesPayload, apiData]);
+
+  // True if the "Ready to publish" toggle differs from the saved season
+  const readyToPublishChanged =
+    !!changesPayload &&
+    changesPayload.readyToPublish !== apiData?.current?.readyToPublish;
+
   // Calculate if the form data has changed, and sync the result to the parent via setDataChanged.
   // Once true, dataChanged stays true for the rest of the form's lifecycle (until new data loads).
   useEffect(() => {
@@ -519,35 +568,14 @@ function SeasonForm({
     // Skip further checks if dataChanged is already true
     if (dataChanged) return;
 
-    // True if date ranges were updated
-    if (changesPayload.dateRanges.length) {
-      setDataChanged(true);
-      return;
-    }
-
-    // True if date ranges were deleted
-    if (changesPayload.deletedDateRangeIds.length) {
+    // True if dates, date annuals, or gate details changed
+    if (hasDateChanges) {
       setDataChanged(true);
       return;
     }
 
     // True if readyToPublish changed
-    if (changesPayload.readyToPublish !== apiData?.current?.readyToPublish) {
-      setDataChanged(true);
-      return;
-    }
-
-    // True if any date annuals were updated
-    if (changesPayload.dateRangeAnnuals.length) {
-      setDataChanged(true);
-      return;
-    }
-
-    // True if any gateDetail values changed (for regular seasons)
-    if (
-      season.seasonType === SEASON_TYPE.REGULAR &&
-      !isEqual(changesPayload.gateDetail, apiData?.current?.gateDetail)
-    ) {
+    if (readyToPublishChanged) {
       setDataChanged(true);
       return;
     }
@@ -556,7 +584,42 @@ function SeasonForm({
     if (changesPayload.notes.length > 0) {
       setDataChanged(true);
     }
-  }, [season, changesPayload, apiData, dataChanged, setDataChanged]);
+  }, [
+    season,
+    changesPayload,
+    hasDateChanges,
+    readyToPublishChanged,
+    dataChanged,
+    setDataChanged,
+  ]);
+
+  // Toggling "Ready to publish" by itself doesn't need a change note
+  const onlyReadyToPublishChanged = readyToPublishChanged && !hasDateChanges;
+
+  const validationContext = useMemo(
+    () => ({ level, notes, submitted, onlyReadyToPublishChanged }),
+    [level, notes, submitted, onlyReadyToPublishChanged],
+  );
+  const validation = useValidation(data, validationContext);
+
+  const INTERNAL_NOTES_ERROR_ID = validation.elements.INTERNAL_NOTES.id;
+
+  // Show validation summary only after submit/approve attempts.
+  const shouldShowErrorSummary = useMemo(() => {
+    if (!submitted) return false;
+
+    return validation.errors.length > 0;
+  }, [submitted, validation.errors]);
+
+  // Controls the "Submit anyway"
+  // Only show it when there are errors beyond internal notes
+  const shouldShowSubmitAnyway = useMemo(() => {
+    if (!shouldShowErrorSummary) return false;
+
+    return validation.errors.some(
+      (validationError) => validationError.id !== INTERNAL_NOTES_ERROR_ID,
+    );
+  }, [shouldShowErrorSummary, validation.errors, INTERNAL_NOTES_ERROR_ID]);
 
   // Primary action button is disabled in "Edit published seasons" mode when the form has no changes.
   // Primary action button is always enabled on regular season forms.
@@ -919,6 +982,8 @@ function SeasonForm({
       value={{
         setData,
         addDeletedDateRangeId,
+        isDateRangeChanged,
+        isDateRangeAnnualChanged,
         hideAnnualCheckbox: isEditingPublishedSeason,
       }}
     >
@@ -1090,9 +1155,6 @@ function SeasonForm({
           )}
 
           <Buttons
-            approver={approver}
-            submitter={submitter}
-            parkOperator={parkOperator}
             onApprove={onApprove}
             onSave={() => promptAndSave()}
             onSaveAndContinue={() => promptAndSave(true)}
@@ -1146,8 +1208,13 @@ function FormPanel({
 
   // Check user's approval team
   const { ROLES, checkAccess } = useAccess();
-  const isInformationSvcApprover = checkAccess(ROLES.INFORMATION_SVC_APPROVER);
-  const isReservationSvcApprover = checkAccess(ROLES.RESERVATION_SVC_APPROVER);
+  const isInformationSvcApprover = checkAccess([
+    ROLES.INFORMATION_SVC_APPROVER,
+  ]);
+  const isReservationSvcApprover = checkAccess([
+    ROLES.RESERVATION_SVC_APPROVER,
+  ]);
+  const globalFlashMessage = useContext(globalFlashMessageContext);
 
   // Keep the season ID and level together, so they always update in the same render.
   // (A mismatched pair would request the wrong API endpoint, e.g. a Feature season at Park level.)
@@ -1198,6 +1265,18 @@ function FormPanel({
         : null,
     );
   }, [formData?.seasonId, formData?.level]);
+
+  // Show an error message if the panel is opened without a valid season ID
+  useEffect(() => {
+    if (!show || formData?.seasonId) return;
+
+    globalFlashMessage.open(
+      "Could not load season details",
+      "The season details are unavailable. Refresh the page and try again.",
+      { variant: "error" },
+    );
+    setShow(false);
+  }, [show, formData?.seasonId, globalFlashMessage, setShow]);
 
   // Prevent navigating away if the data has changed
   useNavigationGuard(dataChanged);

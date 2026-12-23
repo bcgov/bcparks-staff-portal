@@ -48,7 +48,7 @@ export default (sequelize) => {
 
       name: {
         type: DataTypes.STRING,
-        allowNull: true,
+        allowNull: false,
       },
     },
     {

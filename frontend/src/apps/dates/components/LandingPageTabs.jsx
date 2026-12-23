@@ -1,22 +1,37 @@
 import { useMemo, useContext } from "react";
-import { Outlet, NavLink } from "react-router-dom";
+import { Outlet } from "react-router-dom";
 import useAccess from "@/hooks/useAccess";
-import "./LandingPageTabs.scss";
 import UserContext from "@/contexts/UserContext";
+import PageLayout from "@/components/PageLayout";
 import { NoParkAccess } from "./NoParkAccess";
 
 export default function LandingPageTabs() {
-  const { ROLES, checkAccess, hasAnyRole, isAuthenticated } = useAccess();
+  const { ROLES, checkAccess, isAuthenticated } = useAccess();
 
   const { data: userData } = useContext(UserContext);
 
   // Check user permissions
   const { hqStaff, hasAllParkAccess } = useMemo(
     () => ({
-      hqStaff: hasAnyRole([ROLES.DOOT_APPROVER]),
-      hasAllParkAccess: checkAccess(ROLES.DOOT_ALL_PARK_ACCESS),
+      hqStaff: checkAccess([ROLES.DOOT_APPROVER]),
+      hasAllParkAccess: checkAccess([ROLES.DOOT_ALL_PARK_ACCESS]),
     }),
-    [checkAccess, hasAnyRole, ROLES.DOOT_APPROVER, ROLES.DOOT_ALL_PARK_ACCESS],
+    [checkAccess, ROLES.DOOT_APPROVER, ROLES.DOOT_ALL_PARK_ACCESS],
+  );
+
+  // Only HQ staff have access to more than one tab
+  const tabs = useMemo(
+    () => [
+      { label: "Submit", to: "/dates/submit" },
+      ...(hqStaff
+        ? [
+            { label: "Publish", to: "/dates/publish" },
+            { label: "Edit published", to: "/dates/edit-published" },
+            { label: "Export", to: "/dates/export" },
+          ]
+        : []),
+    ],
+    [hqStaff],
   );
 
   // This prevents flashing the tabs layout to unauthenticated users
@@ -28,42 +43,8 @@ export default function LandingPageTabs() {
   }
 
   return (
-    <div className="layout landing-page-tabs">
-      <header className="section-tabs d-flex flex-column">
-        <div className="container-fluid">
-          <h1 className="m-3 mb-4">Dates management</h1>
-
-          <ul className="nav nav-tabs px-2">
-            <li className="nav-item">
-              <NavLink className="nav-link" to="/dates/submit">
-                Submit
-              </NavLink>
-            </li>
-            {hqStaff && (
-              <>
-                <li className="nav-item">
-                  <NavLink className="nav-link" to="/dates/publish">
-                    Publish
-                  </NavLink>
-                </li>
-                <li className="nav-item">
-                  <NavLink className="nav-link" to="/dates/edit-published">
-                    Edit published
-                  </NavLink>
-                </li>
-                <li className="nav-item">
-                  <NavLink className="nav-link" to="/dates/export">
-                    Export
-                  </NavLink>
-                </li>
-              </>
-            )}
-          </ul>
-        </div>
-      </header>
-      <div className="flex-fill my-3">
-        <Outlet />
-      </div>
-    </div>
+    <PageLayout title="Dates management" tabs={tabs}>
+      <Outlet />
+    </PageLayout>
   );
 }

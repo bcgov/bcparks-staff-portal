@@ -21,7 +21,8 @@ import {
   GateDetail,
 } from "../../models/index.js";
 import * as DATE_TYPE from "../../constants/dateType.js";
-import getDateTypeDisplayName from "../../utils/getDateTypeDisplayName.js";
+import getExportDateTypeName from "../../utils/getExportDateTypeName.js";
+import getFrontendStatusLabel from "../../utils/getFrontendStatusLabel.js";
 import {
   getSeasonApprovalRequirements,
   getSeasonReservationCoverage,
@@ -75,6 +76,7 @@ router.get(
         ],
 
         order: [[Sequelize.col("operatingYear"), "ASC"]],
+        raw: true,
       })
     ).map((year) => ({
       label: year.operatingYear.toString(),
@@ -220,7 +222,7 @@ function getInReservationSystem(season) {
  * @returns {Promise<Map<string, DateRangeAnnual>>} - Promise resolving to a Map of DateRangeAnnual records
  */
 async function getDateRangeAnnualsMap() {
-  const dateRangeAnnuals = await DateRangeAnnual.findAll({});
+  const dateRangeAnnuals = await DateRangeAnnual.findAll({ raw: true });
 
   return new Map(
     dateRangeAnnuals.map((dateRangeAnnual) => [
@@ -276,6 +278,22 @@ function getFeatureForDateRange(dateRange) {
 
   // Return null if not applicable (e.g., Park seasons)
   return null;
+}
+
+/**
+ * Returns true if a ParkArea Season's DateRange belongs to a Feature that isn't
+ * active (or has no dates), so it isn't in the ParkArea's included Features.
+ * DateRanges on the ParkArea's own Dateable are not Feature dates.
+ * @param {DateRange} dateRange The DateRange with its season details
+ * @returns {boolean} True if the DateRange belongs to an excluded Feature
+ */
+function isExcludedFeatureDateRange(dateRange) {
+  const { parkArea } = dateRange.season;
+
+  if (!parkArea) return false;
+  if (dateRange.dateableId === parkArea.dateableId) return false;
+
+  return !getFeatureForDateRange(dateRange);
 }
 
 /**
@@ -366,6 +384,7 @@ router.get(
   asyncHandler(async (req, res) => {
     // Cast query param values as numbers
     const operatingYear = Number(req.query.year);
+    const exportFormat = req.query.format === "xlsx" ? "xlsx" : "csv";
 
     if (isNaN(operatingYear)) {
       const error = new Error("Invalid operating year");
@@ -420,7 +439,7 @@ router.get(
             {
               model: ParkArea,
               as: "parkArea",
-              attributes: ["id", "name", "inReservationSystem"],
+              attributes: ["id", "name", "dateableId", "inReservationSystem"],
               required: false,
               where: {
                 active: true,
@@ -583,6 +602,11 @@ router.get(
           return null;
         }
 
+        // Skip dates for inactive Features in a ParkArea
+        if (isExcludedFeatureDateRange(dateRange)) {
+          return null;
+        }
+
         const annualData = dateRangeAnnuals.get(
           `${dateRange.dateableId}-${dateRange.dateTypeId}`,
         );
@@ -657,7 +681,7 @@ router.get(
           [colNames.ORCS_FEATURE_NUMBER]: feature?.orcsFeatureNumber ?? "",
           [colNames.FEATURE_TYPE]: getFeatureTypeForSeason(season),
           [colNames.OPERATING_YEAR]: season.operatingYear,
-          [colNames.DATE_TYPE]: getDateTypeDisplayName(dateRange.dateType.name),
+          [colNames.DATE_TYPE]: getExportDateTypeName(dateRange.dateType),
           [colNames.START_DATE]: formatDate(dateRange.startDate),
           [colNames.END_DATE]: formatDate(dateRange.endDate),
           [colNames.SAME_EVERY_YEAR]: sameEveryYear,
@@ -675,7 +699,11 @@ router.get(
             season,
             requiresReservationSvcApproval,
           ),
-          [colNames.STATUS]: season.status,
+          // Excel shows the frontend label; CSV keeps the database value
+          [colNames.STATUS]:
+            exportFormat === "xlsx"
+              ? getFrontendStatusLabel(season.status)
+              : season.status,
           [colNames.READY_TO_PUBLISH]: formatBoolean(season.readyToPublish),
           [colNames.UPDATE_TIME]: formatChangeLogDate(
             latestChangeLog?.createdAt,
@@ -711,7 +739,7 @@ router.get(
     ]);
 
     // Optional xlsx output: text cells stay text (e.g. ORCS feature number "41-2"), and dates are real date cells
-    if (req.query.format === "xlsx") {
+    if (exportFormat === "xlsx") {
       const dateFormats = {
         [colNames.START_DATE]: "mmm d, yyyy",
         [colNames.END_DATE]: "mmm d, yyyy",

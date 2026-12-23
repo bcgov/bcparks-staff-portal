@@ -3,8 +3,12 @@ import { Navigate } from "react-router-dom";
 import useAccess from "@/hooks/useAccess";
 import { ROLES } from "@/config/permissions";
 
-export default function AccessControlledRoute({ children, allowedRoles }) {
-  const { hasAnyRole, isAuthenticated, checkAccess } = useAccess();
+export default function AccessControlledRoute({
+  children,
+  allowedRoles,
+  excludeParkOperators = false,
+}) {
+  const { checkAccess, isAuthenticated, isParkOperator } = useAccess();
 
   // If not authenticated, redirect to login
   if (!isAuthenticated) {
@@ -12,15 +16,16 @@ export default function AccessControlledRoute({ children, allowedRoles }) {
   }
 
   // If authenticated but lacks required roles, redirect appropriately
-  const hasAccess = hasAnyRole(allowedRoles);
+  const hasAccess =
+    checkAccess(allowedRoles) && !(excludeParkOperators && isParkOperator);
 
   if (!hasAccess) {
     // Use smart role-based redirect
-    if (checkAccess(ROLES.DOOT_USER)) {
+    if (checkAccess([ROLES.DOOT_USER])) {
       return <Navigate to="/dates/submit" replace />;
     }
 
-    if (checkAccess(ROLES.ADVISORY_USER)) {
+    if (checkAccess([ROLES.ADVISORY_USER])) {
       return <Navigate to="/advisories-and-closures" replace />;
     }
 
@@ -34,4 +39,5 @@ export default function AccessControlledRoute({ children, allowedRoles }) {
 AccessControlledRoute.propTypes = {
   children: PropTypes.node.isRequired,
   allowedRoles: PropTypes.array.isRequired,
+  excludeParkOperators: PropTypes.bool,
 };

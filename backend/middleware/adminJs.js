@@ -1,9 +1,10 @@
 import AdminJSExpress from "@adminjs/express";
 import AdminJS from "adminjs";
 import { owningRelationSettingsFeature } from "@adminjs/relations";
-import { buildFeature, ComponentLoader } from "adminjs";
+import { buildFeature, ComponentLoader, ValidationError } from "adminjs";
 import * as AdminJSSequelize from "@adminjs/sequelize";
 import Connect from "connect-pg-simple";
+import express from "express";
 import session from "express-session";
 import { Op } from "sequelize";
 import flat from "flat";
@@ -37,24 +38,60 @@ import {
 } from "../models/index.js";
 
 import { connectionConfig } from "../db/connection.js";
+import {
+  addKeycloakLoginRoutes,
+  applyRolePermissions,
+} from "./adminKeycloak.js";
+
+// Postgres error codes for a delete blocked by rows that still refer to the
+// record: a foreign key with no delete rule, or ON DELETE SET NULL on a
+// NOT NULL column
+const BLOCKED_DELETE_ERROR_CODES = new Set(["23503", "23502"]);
+
+/**
+ * Sequelize adapter that shows blocked deletes as an error notice in AdminJS.
+ * The delete action only shows AdminJS ValidationErrors in the UI; other
+ * errors are only logged to the console.
+ */
+class SequelizeResource extends AdminJSSequelize.Resource {
+  /**
+   * Deletes a record, turning a blocked delete into a ValidationError.
+   * @param {string|number} id ID of the record to delete
+   * @returns {Promise<void>}
+   */
+  async delete(id) {
+    try {
+      await super.delete(id);
+    } catch (error) {
+      if (BLOCKED_DELETE_ERROR_CODES.has(error.parent?.code)) {
+        throw new ValidationError(
+          {},
+          {
+            message:
+              "This record can't be deleted because other records still use it. " +
+              `Delete or reassign those records first. (${error.message})`,
+          },
+        );
+      }
+
+      throw error;
+    }
+  }
+}
 
 AdminJS.registerAdapter({
-  Resource: AdminJSSequelize.Resource,
+  Resource: SequelizeResource,
   Database: AdminJSSequelize.Database,
 });
 
 const componentLoader = new ComponentLoader();
 
-// authenticate hardcoded credentials from environment variables
-const DEFAULT_ADMIN = {
-  email: process.env.ADMIN_USER,
-  password: process.env.ADMIN_PASSWORD,
-};
-
-async function authenticate(email, password) {
-  if (email === DEFAULT_ADMIN.email && password === DEFAULT_ADMIN.password) {
-    return Promise.resolve(DEFAULT_ADMIN);
-  }
+/**
+ * Rejects every username/password login. AdminJS requires an authenticate
+ * function, but users log in with IDIR through the Keycloak routes instead.
+ * @returns {Promise<null>} Always null
+ */
+async function authenticate() {
   return null;
 }
 
@@ -221,12 +258,33 @@ function getSeasonActions() {
 
 const LICENSE_KEY = process.env.ADMINJS_RELATIONS_LICENSE_KEY;
 
+// The relations plugin only shows "Remove relation" on a many-to-many tab when
+// the owner record's actions include deleteRelation, but AdminJS leaves hidden
+// actions out of a record's actions. Making it visible fixes the tab; the extra
+// buttons this adds to the record header and list menu are hidden by ADMIN_CSS.
+const DELETE_RELATION_ACTION = { isVisible: true };
+
+// Hides the deleteRelation buttons (see DELETE_RELATION_ACTION). !important
+// beats the design-system Button's display rule, which has equal specificity
+// and is injected later.
+const ADMIN_CSS =
+  '[data-css$="-deleteRelation-button"] { display: none !important; }';
+
+// Only unassign on the relation tabs; records are deleted from their own lists
+const UNASSIGN_ONLY = {
+  enableDeleteRelation: true,
+  enableDeleteRelatedRecord: false,
+};
+
 const AccessGroupResource = {
   resource: AccessGroup,
   options: {
     properties: {
       id: { isId: true },
       name: { isTitle: true },
+    },
+    actions: {
+      deleteRelation: DELETE_RELATION_ACTION,
     },
   },
   features: [
@@ -246,6 +304,7 @@ const AccessGroupResource = {
             joinKey: "id",
             targetPropertyKey: "id",
           },
+          deleteOptions: UNASSIGN_ONLY,
         },
         parks: {
           type: "many-to-many",
@@ -259,6 +318,7 @@ const AccessGroupResource = {
             joinKey: "id",
             targetPropertyKey: "id",
           },
+          deleteOptions: UNASSIGN_ONLY,
         },
       },
     }),
@@ -267,6 +327,11 @@ const AccessGroupResource = {
 
 const UserResource = {
   resource: User,
+  options: {
+    actions: {
+      deleteRelation: DELETE_RELATION_ACTION,
+    },
+  },
   features: [
     owningRelationSettingsFeature({
       componentLoader,
@@ -284,6 +349,7 @@ const UserResource = {
             joinKey: "id",
             targetPropertyKey: "id",
           },
+          deleteOptions: UNASSIGN_ONLY,
         },
       },
     }),
@@ -355,6 +421,9 @@ const keyEditComponent = componentLoader.add(
   "KeyEdit",
   "../components/KeyEdit",
 );
+
+// Login page with IDIR login instead of the password form
+componentLoader.override("Login", "../components/AdminLogin");
 
 /**
  * Adds nested JSONB values to AdminJS's flattened record params for custom components.
@@ -816,6 +885,7 @@ const ParkResource = {
       ...hasOneLinkProperties(PARK_LINKS),
     },
     actions: {
+      deleteRelation: DELETE_RELATION_ACTION,
       list: {
         async after(response, request, context) {
           response.records?.forEach((record) => {
@@ -913,6 +983,7 @@ const ParkResource = {
             joinKey: "id",
             targetPropertyKey: "id",
           },
+          deleteOptions: UNASSIGN_ONLY,
         },
         features: {
           type: "one-to-many",
@@ -1191,10 +1262,32 @@ const adminOptions = {
     companyName: "BC Parks Staff Portal Admin",
     logo: false,
   },
+  assets: {
+    styles: [`data:text/css,${encodeURIComponent(ADMIN_CSS)}`],
+  },
+  locale: {
+    language: "en",
+    translations: {
+      en: {
+        // Login errors from the Keycloak routes (middleware/adminKeycloak.js)
+        messages: {
+          keycloakLoginFailed:
+            "The IDIR login was cancelled or failed. Please try again.",
+          keycloakLoginExpired: "Your login attempt expired. Please try again.",
+          keycloakTokenInvalid:
+            "We couldn't verify your IDIR login. Please try again.",
+          keycloakNoAdminRole:
+            "Your account doesn't have an AdminJS role for the staff portal.",
+        },
+      },
+    },
+  },
 };
 
 // AdminJS plugin
 export const admin = new AdminJS(adminOptions);
+
+applyRolePermissions(admin);
 
 const ConnectSession = Connect(session);
 const sessionStore = new ConnectSession({
@@ -1221,6 +1314,30 @@ if (process.env.NODE_ENV === "production") {
   cookieOptions.secure = true;
 }
 
+const sessionOptions = {
+  store: sessionStore,
+  resave: false,
+  saveUninitialized: true,
+  secret: process.env.ADMIN_SESSION_SECRET,
+  cookie: cookieOptions,
+  name: process.env.ADMIN_COOKIE_NAME,
+};
+
+// The Keycloak login routes must run before AdminJS's protected-routes handler,
+// so they get their own copy of the session middleware. It uses the same secret
+// and cookie name that AdminJS applies, and AdminJS's session middleware then
+// skips itself because req.session already exists.
+const adminAuthRouter = express.Router();
+
+adminAuthRouter.use(
+  session({
+    ...sessionOptions,
+    secret: process.env.ADMIN_COOKIE_PASSWORD,
+    name: process.env.ADMIN_COOKIE_NAME,
+  }),
+);
+addKeycloakLoginRoutes(adminAuthRouter, admin);
+
 export const adminRouter = AdminJSExpress.buildAuthenticatedRouter(
   admin,
   {
@@ -1228,15 +1345,8 @@ export const adminRouter = AdminJSExpress.buildAuthenticatedRouter(
     cookieName: process.env.ADMIN_COOKIE_NAME,
     cookiePassword: process.env.ADMIN_COOKIE_PASSWORD,
   },
-  null,
-  {
-    store: sessionStore,
-    resave: false,
-    saveUninitialized: true,
-    secret: process.env.ADMIN_SESSION_SECRET,
-    cookie: cookieOptions,
-    name: process.env.ADMIN_COOKIE_NAME,
-  },
+  adminAuthRouter,
+  sessionOptions,
 );
 
 // https://docs.adminjs.co/installation/getting-started#frontend-bundling

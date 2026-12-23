@@ -8,7 +8,6 @@
 // ParkArea/Feature-level
 // - winter seasons: feature.hasWinterFeeDates = true
 // - feature-level winter fee dates
-// - parkArea.hasWinterFeeDates is intentionally ignored
 //
 // It skips creating a season when one already exists
 // for the given operating year and publishable.
@@ -396,7 +395,6 @@ export default async function createWinterSeasons(
 
     // Feature belongs to a ParkArea:
     // create/update winter season under ParkArea publishable, keyed by feature dateable.
-    // Do not consult parkArea.hasWinterFeeDates.
     if (feature.parkArea) {
       const parkAreaPublishableId =
         parkAreaPublishableById.get(feature.parkArea.id) ||

@@ -1,11 +1,8 @@
 .advisory-dashboard-page-wrap {
-  .advisory-dashboard {
+  // Scroll only the table horizontally (at all widths), not the pagination below it
+  .advisory-dashboard .data-table .table-responsive-md {
     overflow-x: auto;
     position: relative;
-
-    &-table-wrap {
-      min-width: min-content;
-    }
   }
 
   .urgency-column {

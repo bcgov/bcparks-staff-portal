@@ -15,7 +15,7 @@ import {
   useDebounceValue,
 } from "usehooks-ts";
 import qs from "qs";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "react-oidc-context";
 import { useTranslation } from "react-i18next";
 import FlashMessageContext from "@/contexts/FlashMessageContext";
@@ -30,9 +30,10 @@ import { ReviewIcon } from "@/apps/advisories/components/ReviewIcon";
 import { SingleSelect } from "@/apps/advisories/components/SingleSelect";
 import { TableActionButton } from "@/apps/advisories/components/TableActionButton";
 import DataTable from "@/components/DataTable";
+import PageLayout from "@/components/PageLayout";
 import StatusBadge from "@/components/StatusBadge";
 import FilterStatus from "@/apps/advisories/components/FilterStatus";
-import moment from "moment";
+import { format, parseISO } from "date-fns";
 import { Loader } from "@/components/Loader";
 import Form from "react-bootstrap/Form";
 import OverlayTrigger from "react-bootstrap/OverlayTrigger";
@@ -105,7 +106,7 @@ export default function AdvisoryDashboard({
   const { t } = useTranslation("act");
   const globalFlashMessage = useContext(FlashMessageContext);
   const auth = useAuth();
-  const { hasAnyRole, ROLES } = useAccess();
+  const { checkAccess, ROLES } = useAccess();
   const {
     getRegions,
     getManagementAreas,
@@ -204,8 +205,19 @@ export default function AdvisoryDashboard({
     },
   });
 
-  const isApprover = hasAnyRole([ROLES.ADVISORY_APPROVER]);
+  const isApprover = checkAccess([ROLES.ADVISORY_APPROVER]);
   const canMarkReviewed = isReviewDashboard && isApprover;
+
+  // Only approvers have access to more than one tab
+  const dashboardTabs = useMemo(
+    () => [
+      { label: "All", to: "/advisories-and-closures", end: true },
+      ...(isApprover
+        ? [{ label: "Review", to: "/advisories-and-closures/review" }]
+        : []),
+    ],
+    [isApprover],
+  );
 
   const defaultPageFilters = [
     { filterName: "region", filterValue: [], type: "page" },
@@ -1081,7 +1093,7 @@ export default function AdvisoryDashboard({
                       hasUpdatedStatus,
                   })}
                 >
-                  {moment(rowData.modifiedDate).format("YYYY/MM/DD")}
+                  {format(parseISO(rowData.modifiedDate), "yyyy/MM/dd")}
                 </span>
               </span>
             );
@@ -1095,7 +1107,7 @@ export default function AdvisoryDashboard({
         title: "Posting date",
         render(rowData) {
           if (rowData.advisoryDate) {
-            return moment(rowData.advisoryDate).format("YYYY/MM/DD");
+            return format(parseISO(rowData.advisoryDate), "yyyy/MM/dd");
           }
 
           return null;
@@ -1127,7 +1139,7 @@ export default function AdvisoryDashboard({
                             hasEndedStatus,
                         })}
                       >
-                        {moment(rowData.endDate).format("YYYY/MM/DD")}
+                        {format(parseISO(rowData.endDate), "yyyy/MM/dd")}
                       </span>
                     </span>
                   );
@@ -1180,7 +1192,7 @@ export default function AdvisoryDashboard({
                       hasExpiringStatus && !hasExpiredStatus,
                   })}
                 >
-                  {moment(rowData.expiryDate).format("YYYY/MM/DD")}
+                  {format(parseISO(rowData.expiryDate), "yyyy/MM/dd")}
                 </span>
               </span>
             );
@@ -1266,30 +1278,11 @@ export default function AdvisoryDashboard({
   );
 
   return (
-    <div className="advisory-dashboard-page-wrap advisories-styles layout landing-page-tabs">
-      <header className="section-tabs d-flex flex-column">
-        <div className="container-fluid">
-          <h1 className="title m-3 mb-4">Advisories and closures</h1>
-          <ul className="nav nav-tabs px-2">
-            <li className="nav-item">
-              <NavLink className="nav-link" to="/advisories-and-closures" end>
-                All
-              </NavLink>
-            </li>
-            {isApprover && (
-              <li className="nav-item">
-                <NavLink
-                  className="nav-link"
-                  to="/advisories-and-closures/review"
-                >
-                  Review
-                </NavLink>
-              </li>
-            )}
-          </ul>
-        </div>
-      </header>
-
+    <PageLayout
+      title="Advisories and closures"
+      tabs={dashboardTabs}
+      className="advisory-dashboard-page-wrap advisories-styles"
+    >
       <div className="container-fluid">
         <div className="row">
           <div
@@ -1477,7 +1470,7 @@ export default function AdvisoryDashboard({
           <Loader page />
         </div>
       )}
-    </div>
+    </PageLayout>
   );
 }
 

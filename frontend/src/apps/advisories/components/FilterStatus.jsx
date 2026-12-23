@@ -1,5 +1,6 @@
 import PropTypes from "prop-types";
 import FilterBadge from "@/components/shared/FilterBadge";
+import { ActionButton } from "@/components/ActionButton";
 
 import "@/components/shared/FilterStatus.scss";
 
@@ -93,13 +94,11 @@ export default function FilterStatus({
         ))}
 
         {hasAnyFilters && (
-          <button
-            type="button"
-            className="btn btn-link px-0"
+          <ActionButton
+            label="Clear filters"
+            variant="link"
             onClick={onClearAll}
-          >
-            Clear filters
-          </button>
+          />
         )}
       </div>
     </div>
