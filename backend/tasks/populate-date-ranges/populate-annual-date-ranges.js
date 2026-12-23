@@ -174,6 +174,7 @@ export async function populateAnnualDateRangesForYear(
             publishableId,
             operatingYear: adjustedTargetYear,
             status,
+            // New seasons get no DoNotPublishFlags rows: a missing row means allowed to publish
             readyToPublish: true,
             seasonType: prevSeason.seasonType,
           },

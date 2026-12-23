@@ -18,6 +18,11 @@ export default (sequelize) => {
         as: "publishingStatuses",
       });
 
+      User.hasMany(models.DoNotPublishFlag, {
+        foreignKey: "userId",
+        as: "doNotPublishFlags",
+      });
+
       // Each User can have many UserAccessGroup associations to assocate with many AccessGroups
       User.hasMany(models.UserAccessGroup, {
         foreignKey: "userId",

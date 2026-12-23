@@ -53,6 +53,11 @@ export default (sequelize) => {
         foreignKey: "seasonId",
         as: "publishingStatuses",
       });
+
+      Season.hasMany(models.DoNotPublishFlag, {
+        foreignKey: "seasonId",
+        as: "doNotPublishFlags",
+      });
     }
   }
 
