@@ -57,6 +57,10 @@ import {
   checkSeasonExists,
   saveSeasonData,
 } from "../../utils/saveSeasonData.js";
+import {
+  getSeasonFlagKeys,
+  setDoNotPublishFlags,
+} from "../../utils/doNotPublishFlags.js";
 
 const router = Router();
 
@@ -941,6 +945,116 @@ router.post(
       }
       throw error; // Re-throw to let global error handler catch it
     }
+  }),
+);
+
+/**
+ * Loads a season for a "do not publish" change, checks the request, and sets
+ * the flags for the keys picked by getKeys, in one transaction.
+ * @param {Object} req Express request
+ * @param {Object} res Express response
+ * @param {Function} getKeys Given the season's flag keys and the request body,
+ *   returns the keys to set
+ * @param {boolean} allDates True for a "mark all" request that sets every row
+ *   of the season; false when setting a single row. When flagging, "mark all"
+ *   skips published rows, but a single published row is refused with a 409.
+ * @returns {Promise<void>}
+ */
+async function handleDoNotPublishRequest(req, res, getKeys, allDates) {
+  const seasonId = Number(req.params.seasonId);
+  const { doNotPublish, notes = "" } = req.body;
+
+  if (typeof doNotPublish !== "boolean") {
+    const error = new Error("Validation error: doNotPublish must be a boolean");
+
+    error.status = 400;
+    throw error;
+  }
+
+  const transaction = await sequelize.transaction();
+
+  try {
+    const season = await Season.findByPk(seasonId, {
+      attributes: ["id", "seasonType", "status", "readyToPublish"],
+      transaction,
+    });
+
+    // Throw a 404 if the season doesn't exist
+    checkSeasonExists(season);
+    // Throw a 403 if the user doesn't have access to the park associated with the season
+    await checkSeasonUserAccess(req, seasonId);
+
+    const seasonKeys = await getSeasonFlagKeys(season, transaction);
+    const keys = getKeys(seasonKeys, req.body);
+
+    if (keys.length === 0) {
+      const error = new Error(
+        "Validation error: No matching dates to update for this season",
+      );
+
+      error.status = 400;
+      throw error;
+    }
+
+    const { readyToPublish } = await setDoNotPublishFlags({
+      season,
+      keys,
+      doNotPublish,
+      allDates,
+      notes,
+      userId: req.user.id,
+      transaction,
+    });
+
+    await transaction.commit();
+
+    res.json({ message: "Do not publish updated", readyToPublish });
+  } catch (error) {
+    if (!transaction.finished) {
+      await transaction.rollback();
+    }
+    throw error;
+  }
+}
+
+/**
+ * Sets "do not publish" for one date type, or the gate hours, of a season.
+ * POST /api/seasons/:seasonId/do-not-publish
+ * Body: { dateableId, dateTypeId, doNotPublish, notes } or { isGateDetail: true, doNotPublish, notes }
+ */
+router.post(
+  "/:seasonId/do-not-publish",
+  checkPermissions([USER_ROLES.DOOT_APPROVER]),
+  asyncHandler(async (req, res) => {
+    await handleDoNotPublishRequest(
+      req,
+      res,
+      // Find the requested row among the season's rows. An empty result
+      // (a 400) means the row isn't part of this season, which stops a
+      // flag being set on another park's dates through this season.
+      (seasonKeys, { isGateDetail = false, dateableId, dateTypeId }) =>
+        seasonKeys.filter((key) =>
+          isGateDetail
+            ? key.isGateDetail
+            : key.dateableId === Number(dateableId) &&
+              key.dateTypeId === Number(dateTypeId),
+        ),
+      false,
+    );
+  }),
+);
+
+/**
+ * Sets "do not publish" for every date type, and the gate hours, of a season.
+ * Published dates are skipped when flagging.
+ * POST /api/seasons/:seasonId/do-not-publish/all
+ * Body: { doNotPublish, notes }
+ */
+router.post(
+  "/:seasonId/do-not-publish/all",
+  checkPermissions([USER_ROLES.DOOT_APPROVER]),
+  asyncHandler(async (req, res) => {
+    await handleDoNotPublishRequest(req, res, (seasonKeys) => seasonKeys, true);
   }),
 );
 
