@@ -116,8 +116,8 @@ async function getNoteText(key, doNotPublish, transaction = null) {
 /**
  * Sets the "do not publish" flag for some of a season's keys, adding a new
  * DoNotPublishFlag revision for each key whose value changes. Writes one
- * SeasonChangeLog for the change, and keeps Season.readyToPublish in step
- * (true when no key is flagged).
+ * SeasonChangeLog for the change (unless logChange is false), and keeps
+ * Season.readyToPublish in step (true when no key is flagged).
  * @param {Object} params Parameters
  * @param {Season} params.season Season model instance
  * @param {Array<FlagKey>} params.keys Keys to set
@@ -128,6 +128,8 @@ async function getNoteText(key, doNotPublish, transaction = null) {
  *   flagged; without it, a published key is refused with a 409. It also makes
  *   the note say "All dates" instead of naming the key.
  * @param {string} [params.notes=""] Optional user note, added after the automatic note
+ * @param {boolean} [params.logChange=true] False to skip the SeasonChangeLog,
+ *   for changes copied to derived dates rather than made by a user on the form
  * @param {number} params.userId ID of the user making the change
  * @param {Transaction} params.transaction Sequelize transaction
  * @returns {Promise<{readyToPublish: boolean}>} The season's new readyToPublish value
@@ -139,6 +141,7 @@ export async function setDoNotPublishFlags({
   doNotPublish,
   allDates,
   notes = "",
+  logChange = true,
   userId,
   transaction,
 }) {
@@ -205,32 +208,39 @@ export async function setDoNotPublishFlags({
   // Nothing changed and there's nothing to log
   if (changedKeys.length === 0 && !userNote) return { readyToPublish };
 
-  const noteText = await getNoteText(
-    allDates ? null : keys[0],
-    doNotPublish,
-    transaction,
-  );
+  // Revisions link to the change log entry, when there is one
+  let seasonChangeLogId = null;
 
-  // Create a season change log entry with the note and the old and new readyToPublish status
-  const seasonChangeLog = await SeasonChangeLog.create(
-    {
-      seasonId: season.id,
-      userId,
-      notes: userNote ? `${noteText}\n${userNote}` : noteText,
-      statusOldValue: season.status,
-      statusNewValue: season.status,
-      readyToPublishOldValue: season.readyToPublish,
-      readyToPublishNewValue: readyToPublish,
-    },
-    { transaction },
-  );
+  if (logChange) {
+    const noteText = await getNoteText(
+      allDates ? null : keys[0],
+      doNotPublish,
+      transaction,
+    );
+
+    // Create a season change log entry with the note and the old and new readyToPublish status
+    const seasonChangeLog = await SeasonChangeLog.create(
+      {
+        seasonId: season.id,
+        userId,
+        notes: userNote ? `${noteText}\n${userNote}` : noteText,
+        statusOldValue: season.status,
+        statusNewValue: season.status,
+        readyToPublishOldValue: season.readyToPublish,
+        readyToPublishNewValue: readyToPublish,
+      },
+      { transaction },
+    );
+
+    seasonChangeLogId = seasonChangeLog.id;
+  }
 
   // Add revisions for the changed keys
   await addRevisions(
     DoNotPublishFlag,
     changedKeys.map((key) => ({
       key: { seasonId: season.id, ...key },
-      data: { doNotPublish, userId, seasonChangeLogId: seasonChangeLog.id },
+      data: { doNotPublish, userId, seasonChangeLogId },
     })),
     transaction,
   );

@@ -7,6 +7,7 @@ import { Op } from "sequelize";
 import {
   DateRange,
   DateType,
+  DoNotPublishFlag,
   Feature,
   Park,
   ParkArea,
@@ -16,6 +17,11 @@ import * as DATE_TYPE from "../constants/dateType.js";
 import * as SEASON_TYPE from "../constants/seasonType.js";
 import { APPROVED, PUBLISHED } from "../constants/seasonStatus.js";
 import consolidateRanges from "./consolidateDateRanges.js";
+import {
+  getSeasonFlagKeys,
+  setDoNotPublishFlags,
+} from "./doNotPublishFlags.js";
+import { markChangesNotPublished } from "./saveSeasonData.js";
 import getOverlappingDateRanges from "./getOverlappingDateRanges.js";
 import hasApprovedOperationSeasonForFeature from "./hasApprovedOperationSeasonForFeature.js";
 import toUtcDayTimestamp from "./toUtcDayTimestamp.js";
@@ -414,23 +420,87 @@ async function rebuildWinterDateRanges({
 }
 
 /**
- * Synchronizes derived Winter season publishable state.
+ * The Park winter season's publishing state, copied to the derived Winter
+ * seasons, plus the user the copy is recorded against.
+ * @typedef {Object} ParkWinterState
+ * @property {boolean|null|undefined} readyToPublish Park winter season's readyToPublish
+ * @property {boolean} doNotPublish Park's Winter fee "do not publish" flag
+ * @property {number} userId User ID for the change logs and revisions (0 is the System user)
+ */
+
+/**
+ * Marks a Feature's derived Winter fee dates as not yet published after they
+ * were recalculated. Does nothing when they weren't published.
+ * @param {Object} params Parameters
+ * @param {number} params.seasonId Derived Winter season ID
+ * @param {number} params.dateableId Feature Dateable ID
+ * @param {number} params.winterTypeId Winter fee DateType ID
+ * @param {number} params.userId User ID for the revision
+ * @param {Transaction} [params.transaction] Optional Sequelize transaction
+ * @returns {Promise<void>}
+ */
+async function markWinterFeeNotPublished({
+  seasonId,
+  dateableId,
+  winterTypeId,
+  userId,
+  transaction = null,
+}) {
+  // The Feature's Winter fee row in the derived season
+  const winterFeeKey = {
+    isGateDetail: false,
+    dateableId,
+    dateTypeId: winterTypeId,
+  };
+
+  // Propagation isn't a form save, so there's no change log to link to
+  await markChangesNotPublished({
+    seasonId,
+    changedKeys: [winterFeeKey],
+    userId,
+    seasonChangeLogId: null,
+    transaction,
+  });
+}
+
+/**
+ * Synchronizes derived Winter season publishable state: copies the Park
+ * winter season's readyToPublish to the season, and the Park's Winter fee
+ * "do not publish" flag to each of the season's Winter fee rows.
  * @param {Object} params State sync parameters
  * @param {Season} params.winterSeason Winter Season to update
- * @param {boolean|null|undefined} params.parkWinterReadyToPublish Ready-to-publish value to copy
+ * @param {ParkWinterState} params.parkWinterState Park winter state to copy
  * @param {Transaction} [params.transaction] Optional Sequelize transaction
  * @returns {Promise<void>}
  */
 async function syncWinterSeasonState({
   winterSeason,
-  parkWinterReadyToPublish,
+  parkWinterState,
   transaction = null,
 }) {
+  // Every row of a derived Winter season is a Feature's Winter fee row
+  const winterFeeKeys = await getSeasonFlagKeys(winterSeason, transaction);
+
+  // Copy the Park's flag to those rows. "All dates" skips rows that are
+  // already published and writes nothing when the flags already match.
+  // The Park's flag change was logged on the Park winter season when it was
+  // made, so the derived dates don't get their own log entry.
+  await setDoNotPublishFlags({
+    season: winterSeason,
+    keys: winterFeeKeys,
+    doNotPublish: parkWinterState.doNotPublish,
+    allDates: true,
+    logChange: false,
+    userId: parkWinterState.userId,
+    transaction,
+  });
+
+  // Copy the Park's readyToPublish, unless it's missing
   if (
-    parkWinterReadyToPublish !== null &&
-    typeof parkWinterReadyToPublish !== "undefined"
+    parkWinterState.readyToPublish !== null &&
+    typeof parkWinterState.readyToPublish !== "undefined"
   ) {
-    winterSeason.readyToPublish = parkWinterReadyToPublish;
+    winterSeason.readyToPublish = parkWinterState.readyToPublish;
   }
 
   winterSeason.status = APPROVED;
@@ -444,22 +514,22 @@ async function syncWinterSeasonState({
  * winter season's value (ignoring a missing Park value).
  * @param {Object} params State sync parameters
  * @param {Season} params.winterSeason Derived Winter season
- * @param {boolean|null|undefined} params.parkWinterReadyToPublish Park winter readyToPublish
+ * @param {ParkWinterState} params.parkWinterState Park winter state to copy
  * @param {boolean} params.rangesChanged Whether the derived Winter fee dates changed
  * @param {Transaction} [params.transaction] Optional Sequelize transaction
  * @returns {Promise<void>}
  */
 async function syncWinterSeasonStateIfChanged({
   winterSeason,
-  parkWinterReadyToPublish,
+  parkWinterState,
   rangesChanged,
   transaction = null,
 }) {
   // A missing Park value isn't a change: syncWinterSeasonState doesn't copy it
   const readyToPublishChanged =
-    parkWinterReadyToPublish !== null &&
-    typeof parkWinterReadyToPublish !== "undefined" &&
-    winterSeason.readyToPublish !== parkWinterReadyToPublish;
+    parkWinterState.readyToPublish !== null &&
+    typeof parkWinterState.readyToPublish !== "undefined" &&
+    winterSeason.readyToPublish !== parkWinterState.readyToPublish;
 
   // Only touch status/readyToPublish when something changed, so repeated runs
   // (e.g. the cron task) don't move published seasons back to approved.
@@ -469,7 +539,7 @@ async function syncWinterSeasonStateIfChanged({
 
   await syncWinterSeasonState({
     winterSeason,
-    parkWinterReadyToPublish,
+    parkWinterState,
     transaction,
   });
 }
@@ -481,7 +551,7 @@ async function syncWinterSeasonStateIfChanged({
  * @param {number} operatingYear Operating year to process
  * @param {Array} overlaps Consolidated Winter fee overlap ranges for this Feature
  * @param {number} winterTypeId Winter fee DateType ID
- * @param {boolean|null} parkWinterReadyToPublish Ready-to-publish state to copy from the Park winter season
+ * @param {ParkWinterState} parkWinterState Park winter state to copy
  * @param {Transaction} [transaction] Optional Sequelize transaction
  * @returns {Promise<boolean>} True when the Feature winter season exists (dates were reconciled), false when it did not exist
  */
@@ -490,7 +560,7 @@ async function syncFeatureWinterSeason(
   operatingYear,
   overlaps,
   winterTypeId,
-  parkWinterReadyToPublish,
+  parkWinterState,
   transaction = null,
 ) {
   const winterSeason = await Season.findOne({
@@ -515,9 +585,20 @@ async function syncFeatureWinterSeason(
     transaction,
   });
 
+  // The dates were cleared, so mark the row as not published until it's republished
+  if (rangesChanged) {
+    await markWinterFeeNotPublished({
+      seasonId: winterSeason.id,
+      dateableId: feature.dateableId,
+      winterTypeId,
+      userId: parkWinterState.userId,
+      transaction,
+    });
+  }
+
   await syncWinterSeasonStateIfChanged({
     winterSeason,
-    parkWinterReadyToPublish,
+    parkWinterState,
     rangesChanged,
     transaction,
   });
@@ -534,7 +615,7 @@ async function syncFeatureWinterSeason(
  * @param {number} operatingYear Operating year to process
  * @param {Array} overlaps Consolidated Winter fee overlap ranges for this Feature
  * @param {number} winterTypeId Winter fee DateType ID
- * @param {boolean|null} parkWinterReadyToPublish Ready-to-publish state to copy from the Park winter season
+ * @param {ParkWinterState} parkWinterState Park winter state to copy
  * @param {Transaction} [transaction] Optional Sequelize transaction
  * @returns {Promise<boolean>} True when the parent ParkArea winter season exists (dates were reconciled), false when it did not exist
  */
@@ -545,7 +626,7 @@ async function syncFeatureWinterDatesOnParkAreaSeason(
   operatingYear,
   overlaps,
   winterTypeId,
-  parkWinterReadyToPublish,
+  parkWinterState,
   transaction = null,
 ) {
   const winterSeason = await Season.findOne({
@@ -561,7 +642,7 @@ async function syncFeatureWinterDatesOnParkAreaSeason(
     return false;
   }
 
-  let rangesChanged = await rebuildWinterDateRanges({
+  const featureRangesChanged = await rebuildWinterDateRanges({
     seasonId: winterSeason.id,
     dateableId: feature.dateableId,
     dateTypeId: winterTypeId,
@@ -569,6 +650,19 @@ async function syncFeatureWinterDatesOnParkAreaSeason(
     createPlaceholderWhenEmpty: true,
     transaction,
   });
+
+  // The dates were cleared, so mark the row as not published until it's republished
+  if (featureRangesChanged) {
+    await markWinterFeeNotPublished({
+      seasonId: winterSeason.id,
+      dateableId: feature.dateableId,
+      winterTypeId,
+      userId: parkWinterState.userId,
+      transaction,
+    });
+  }
+
+  let rangesChanged = featureRangesChanged;
 
   // Winter fee dates in a ParkArea season belong to its Features,
   // so remove any rows on the ParkArea's own dateable
@@ -587,7 +681,7 @@ async function syncFeatureWinterDatesOnParkAreaSeason(
 
   await syncWinterSeasonStateIfChanged({
     winterSeason,
-    parkWinterReadyToPublish,
+    parkWinterState,
     rangesChanged,
     transaction,
   });
@@ -784,6 +878,7 @@ async function clearDerivedWinterFeeDates({
  * @param {Season|null} winterSeason Owner Winter season (no-op when null)
  * @param {number} dateableId Feature Dateable ID
  * @param {number} winterTypeId Winter fee DateType ID
+ * @param {number} userId User ID for the publishing status revision
  * @param {Transaction} [transaction] Optional Sequelize transaction
  * @returns {Promise<void>}
  */
@@ -791,13 +886,14 @@ async function resetToPlaceholder(
   winterSeason,
   dateableId,
   winterTypeId,
+  userId,
   transaction = null,
 ) {
   if (!winterSeason) {
     return;
   }
 
-  await rebuildWinterDateRanges({
+  const rangesChanged = await rebuildWinterDateRanges({
     seasonId: winterSeason.id,
     dateableId,
     dateTypeId: winterTypeId,
@@ -805,6 +901,17 @@ async function resetToPlaceholder(
     createPlaceholderWhenEmpty: true,
     transaction,
   });
+
+  // The dates were cleared, so mark the row as not published until it's republished
+  if (rangesChanged) {
+    await markWinterFeeNotPublished({
+      seasonId: winterSeason.id,
+      dateableId,
+      winterTypeId,
+      userId,
+      transaction,
+    });
+  }
 }
 
 /**
@@ -824,12 +931,14 @@ async function resetToPlaceholder(
  *    Operation season, otherwise recalculate from the Park and Operation dates.
  *
  * With syncStateOnly, no dates are deleted, reset or recalculated; step 4 only
- * copies readyToPublish/status to the derived winter seasons.
+ * copies readyToPublish/status and the Park's Winter fee "do not publish" flag
+ * to the derived winter seasons.
  * @param {number} seasonId The season being approved/saved
  * @param {Transaction} [transaction] Optional Sequelize transaction
  * @param {Object} [options] Optional propagation controls
  * @param {boolean} [options.syncStateOnly=false] Sync only readyToPublish/status on derived winter seasons
  * @param {number|null} [options.targetWinterOperatingYear=null] Winter operating year to process (defaults from the source season)
+ * @param {number} [options.userId=0] User ID for the change logs and revisions (defaults to the System user)
  * @returns {Promise<{updatedFeatures:number, skippedFeatures:number, updatedParkAreas:number, skippedParkAreas:number, diagnostics:string[]}>}
  * Summary counts for propagated and skipped records, plus diagnostic information explaining why features were skipped.
  */
@@ -839,7 +948,12 @@ export default async function propagateWinterFeeDates(
   options = {},
 ) {
   const diagnostics = [];
-  const { syncStateOnly = false, targetWinterOperatingYear = null } = options;
+  const {
+    syncStateOnly = false,
+    targetWinterOperatingYear = null,
+    // Tasks run without a user, so their changes are recorded as the System user
+    userId = 0,
+  } = options;
   const sourceSeason = await getSeason(seasonId, transaction);
 
   if (!sourceSeason) {
@@ -943,6 +1057,7 @@ export default async function propagateWinterFeeDates(
             getOwnerWinterSeason(feature, winterSeasonByPublishableId),
             feature.dateableId,
             winterTypeId,
+            userId,
             transaction,
           );
         }
@@ -983,6 +1098,28 @@ export default async function propagateWinterFeeDates(
       diagnostics,
     };
   }
+
+  // The Park's Winter fee "do not publish" flag. A Park winter season has
+  // one row: the Park's own Winter fee dates.
+  const parkWinterFlag = await DoNotPublishFlag.findOne({
+    attributes: ["doNotPublish"],
+    where: {
+      seasonId: parkWinter.season.id,
+      isLatestRevision: true,
+      isGateDetail: false,
+      dateableId: park.dateableId,
+      dateTypeId: winterTypeId,
+    },
+    transaction,
+  });
+
+  // Park winter state copied to the derived seasons.
+  // A missing flag row means the dates are allowed to publish.
+  const parkWinterState = {
+    readyToPublish: parkWinter.season.readyToPublish,
+    doNotPublish: parkWinterFlag?.doNotPublish ?? false,
+    userId,
+  };
 
   let updatedFeatures = 0;
   let skippedFeatures = 0;
@@ -1050,7 +1187,7 @@ export default async function propagateWinterFeeDates(
       if (!syncedSeasonIds.has(winterSeason.id)) {
         await syncWinterSeasonState({
           winterSeason,
-          parkWinterReadyToPublish: parkWinter.season?.readyToPublish,
+          parkWinterState,
           transaction,
         });
 
@@ -1083,6 +1220,7 @@ export default async function propagateWinterFeeDates(
         getOwnerWinterSeason(feature, winterSeasonByPublishableId),
         feature.dateableId,
         winterTypeId,
+        userId,
         transaction,
       );
 
@@ -1131,7 +1269,7 @@ export default async function propagateWinterFeeDates(
           winterOperatingYear,
           overlaps,
           winterTypeId,
-          parkWinter.season?.readyToPublish,
+          parkWinterState,
           transaction,
         )
       : await syncFeatureWinterSeason(
@@ -1139,7 +1277,7 @@ export default async function propagateWinterFeeDates(
           winterOperatingYear,
           overlaps,
           winterTypeId,
-          parkWinter.season?.readyToPublish,
+          parkWinterState,
           transaction,
         );
 

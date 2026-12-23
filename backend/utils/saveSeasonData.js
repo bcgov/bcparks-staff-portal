@@ -96,7 +96,7 @@ export async function updateStatus(
  * @param {Transaction} params.transaction Database transaction
  * @returns {Promise<void>}
  */
-async function markChangesNotPublished({
+export async function markChangesNotPublished({
   seasonId,
   changedKeys,
   userId,

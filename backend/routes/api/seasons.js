@@ -902,6 +902,7 @@ router.post(
       ) {
         const result = await propagateWinterFeeDates(season.id, transaction, {
           syncStateOnly: shouldSyncStateOnly,
+          userId: req.user.id,
         });
 
         // append the result.diagnostics array to the diagnostics array
@@ -958,6 +959,8 @@ router.post(
  * @param {boolean} allDates True for a "mark all" request that sets every row
  *   of the season; false when setting a single row. When flagging, "mark all"
  *   skips published rows, but a single published row is refused with a 409.
+ *   On an approved winter season, a change to readyToPublish is copied to the
+ *   derived Winter fee dates, like a form save.
  * @returns {Promise<void>}
  */
 async function handleDoNotPublishRequest(req, res, getKeys, allDates) {
@@ -1005,6 +1008,20 @@ async function handleDoNotPublishRequest(req, res, getKeys, allDates) {
       userId: req.user.id,
       transaction,
     });
+
+    // Derived Winter fee dates follow the Park's, so copy the change to them
+    // the same way a form save does when only readyToPublish changes
+    const shouldSyncWinterState =
+      season.seasonType === SEASON_TYPE.WINTER &&
+      season.status === STATUS.APPROVED &&
+      readyToPublish !== season.readyToPublish;
+
+    if (shouldSyncWinterState) {
+      await propagateWinterFeeDates(season.id, transaction, {
+        syncStateOnly: true,
+        userId: req.user.id,
+      });
+    }
 
     await transaction.commit();
 

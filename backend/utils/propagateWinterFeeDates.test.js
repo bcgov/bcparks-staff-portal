@@ -3,13 +3,25 @@ import { Op } from "sequelize";
 
 import { DateRange, Feature, Season } from "../models/index.js";
 import hasApprovedOperationSeasonForFeature from "./hasApprovedOperationSeasonForFeature.js";
+import {
+  getSeasonFlagKeys,
+  setDoNotPublishFlags,
+} from "./doNotPublishFlags.js";
+import { markChangesNotPublished } from "./saveSeasonData.js";
 import propagateWinterFeeDates, {
   clearWinterFeeDatesForUnflaggedParks,
   getRangesSignature,
 } from "./propagateWinterFeeDates.js";
 
 // Minimal in-memory tables, reset before each test
-const db = { parks: [], parkAreas: [], features: [], seasons: [], ranges: [] };
+const db = {
+  parks: [],
+  parkAreas: [],
+  features: [],
+  seasons: [],
+  ranges: [],
+  flags: [],
+};
 let nextRangeId = 1;
 
 /**
@@ -61,6 +73,12 @@ vi.mock("../models/index.js", () => ({
     ),
   },
   ParkArea: {},
+  DoNotPublishFlag: {
+    findOne: vi.fn(
+      async ({ where }) =>
+        db.flags.find((flag) => matches(flag, where)) ?? null,
+    ),
+  },
   Feature: {
     findAll: vi.fn(async ({ where, include = [] }) => {
       const parkWhere = include.find((item) => item.as === "park")?.where;
@@ -131,6 +149,16 @@ vi.mock("./hasApprovedOperationSeasonForFeature.js", () => ({
   default: vi.fn(),
 }));
 
+// The flag and publishing status writers are tested on their own
+vi.mock("./doNotPublishFlags.js", () => ({
+  getSeasonFlagKeys: vi.fn(),
+  setDoNotPublishFlags: vi.fn(),
+}));
+
+vi.mock("./saveSeasonData.js", () => ({
+  markChangesNotPublished: vi.fn(),
+}));
+
 // DateType IDs come from DateType.findOne mock: id === dateTypeNumber
 const WINTER_FEE = 4;
 const OPERATION = 6;
@@ -170,6 +198,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   nextRangeId = 1;
   db.ranges = [];
+  db.flags = [];
 
   db.parks = [
     { id: 1, publishableId: 10, dateableId: 100, hasWinterFeeDates: true },
@@ -320,7 +349,33 @@ beforeEach(() => {
   });
 
   hasApprovedOperationSeasonForFeature.mockResolvedValue(true);
+
+  // A derived season's flag keys are its distinct Winter fee rows
+  getSeasonFlagKeys.mockImplementation(async (season) => {
+    const seasonRanges = db.ranges.filter(
+      (range) => range.seasonId === season.id,
+    );
+    const dateableIds = [
+      ...new Set(seasonRanges.map((range) => range.dateableId)),
+    ];
+
+    return dateableIds.map((dateableId) => ({
+      isGateDetail: false,
+      dateableId,
+      dateTypeId: WINTER_FEE,
+    }));
+  });
 });
+
+/**
+ * Returns the IDs of the seasons that setDoNotPublishFlags was called with.
+ * @returns {Array<number>} Season IDs, sorted
+ */
+function flaggedSeasonIds() {
+  return setDoNotPublishFlags.mock.calls
+    .map(([params]) => params.season.id)
+    .sort();
+}
 
 describe("propagateWinterFeeDates", () => {
   it("clears stale derived rows and rebuilds Features with winter fee dates enabled", async () => {
@@ -504,6 +559,115 @@ describe("propagateWinterFeeDates", () => {
     );
     expect(db.seasons.find((season) => season.id === 800).readyToPublish).toBe(
       false,
+    );
+  });
+
+  it("copies the Park's Winter fee flag to the derived seasons", async () => {
+    // Park's Winter fee row is marked "do not publish"
+    db.flags.push({
+      seasonId: 500,
+      isLatestRevision: true,
+      isGateDetail: false,
+      dateableId: 100,
+      dateTypeId: WINTER_FEE,
+      doNotPublish: true,
+    });
+
+    await propagateWinterFeeDates(500);
+
+    // Standalone Feature season and ParkArea season, once each
+    expect(flaggedSeasonIds()).toEqual([600, 800]);
+    expect(setDoNotPublishFlags).toHaveBeenCalledWith(
+      expect.objectContaining({
+        season: expect.objectContaining({ id: 600 }),
+        keys: [
+          { isGateDetail: false, dateableId: 200, dateTypeId: WINTER_FEE },
+        ],
+        doNotPublish: true,
+        allDates: true,
+        logChange: false,
+        userId: 0,
+      }),
+    );
+  });
+
+  it("copies an unflagged Park as allowed to publish", async () => {
+    await propagateWinterFeeDates(500);
+
+    expect(setDoNotPublishFlags).toHaveBeenCalledWith(
+      expect.objectContaining({ doNotPublish: false }),
+    );
+  });
+
+  it("copies the flag on a state-only sync", async () => {
+    await propagateWinterFeeDates(500, null, { syncStateOnly: true });
+
+    expect(flaggedSeasonIds()).toEqual([600, 800]);
+  });
+
+  it("doesn't copy the flag when nothing changed", async () => {
+    await propagateWinterFeeDates(500);
+    setDoNotPublishFlags.mockClear();
+
+    await propagateWinterFeeDates(500);
+
+    expect(setDoNotPublishFlags).not.toHaveBeenCalled();
+  });
+
+  it("marks recalculated derived dates as not published", async () => {
+    await propagateWinterFeeDates(500);
+
+    expect(markChangesNotPublished).toHaveBeenCalledWith(
+      expect.objectContaining({
+        seasonId: 600,
+        changedKeys: [
+          { isGateDetail: false, dateableId: 200, dateTypeId: WINTER_FEE },
+        ],
+        userId: 0,
+        seasonChangeLogId: null,
+      }),
+    );
+    expect(markChangesNotPublished).toHaveBeenCalledWith(
+      expect.objectContaining({
+        seasonId: 800,
+        changedKeys: [
+          { isGateDetail: false, dateableId: 400, dateTypeId: WINTER_FEE },
+        ],
+      }),
+    );
+
+    // Recalculating the same dates again changes nothing
+    markChangesNotPublished.mockClear();
+    await propagateWinterFeeDates(500);
+
+    expect(markChangesNotPublished).not.toHaveBeenCalled();
+  });
+
+  it("marks derived dates reset to a placeholder as not published", async () => {
+    addRange({
+      seasonId: 600,
+      dateableId: 200,
+      dateTypeId: WINTER_FEE,
+      startDate: "2026-11-01",
+      endDate: "2026-11-30",
+    });
+    db.seasons.find((season) => season.id === 500).status = "requested";
+
+    await propagateWinterFeeDates(500, null, { userId: 7 });
+
+    expect(markChangesNotPublished).toHaveBeenCalledWith(
+      expect.objectContaining({ seasonId: 600, userId: 7 }),
+    );
+  });
+
+  it("records changes against the given user", async () => {
+    await propagateWinterFeeDates(500, null, { userId: 7 });
+
+    expect(setDoNotPublishFlags).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 7 }),
+    );
+    expect(markChangesNotPublished).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 7 }),
     );
   });
 });

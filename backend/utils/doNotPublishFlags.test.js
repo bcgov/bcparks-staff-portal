@@ -176,6 +176,28 @@ describe("setDoNotPublishFlags", () => {
     ]);
   });
 
+  it("skips the change log when logChange is false", async () => {
+    const result = await setFlags({ allDates: true, logChange: false });
+
+    expect(result).toEqual({ readyToPublish: false });
+    expect(SeasonChangeLog.create).not.toHaveBeenCalled();
+    // The revision still gets written, with no change log to link to
+    expect(addRevisions).toHaveBeenCalledWith(
+      DoNotPublishFlag,
+      [
+        {
+          key: { seasonId: 5, ...operationKey },
+          data: { doNotPublish: true, userId: 3, seasonChangeLogId: null },
+        },
+      ],
+      null,
+    );
+    expect(Season.update).toHaveBeenCalledWith(
+      { readyToPublish: false },
+      expect.objectContaining({ where: { id: 5 } }),
+    );
+  });
+
   it("writes nothing when nothing changes and there's no note", async () => {
     DoNotPublishFlag.findAll.mockResolvedValue([
       { id: 1, ...operationKey, revisionNumber: 1, doNotPublish: true },
