@@ -30,6 +30,7 @@ import {
   ParkAreaType,
   PendingReminder,
   Publishable,
+  PublishingStatus,
   Season,
   SeasonChangeLog,
   Section,
@@ -216,6 +217,14 @@ function getSeasonActions() {
 
           const seasonChangeLogIds = seasonChangeLogs.map((log) => log.id);
 
+          // delete the publish history for this season (it links to the
+          // seasonChangeLogs deleted below)
+          await PublishingStatus.destroy({
+            where: {
+              seasonId,
+            },
+          });
+
           // delete every dateChangeLog in this season
           await DateChangeLog.destroy({
             where: {
@@ -388,6 +397,13 @@ const SeasonResource = {
           type: "one-to-many",
           target: {
             resourceId: "SeasonChangeLogs",
+            joinKey: "seasonId",
+          },
+        },
+        publishingStatuses: {
+          type: "one-to-many",
+          target: {
+            resourceId: "PublishingStatuses",
             joinKey: "seasonId",
           },
         },
@@ -1091,6 +1107,60 @@ const PendingReminderResource = {
   },
 };
 
+// Each change adds a new revision.
+const PublishingStatusResource = {
+  resource: PublishingStatus,
+  options: {
+    properties: {
+      publishedData: {
+        isVisible: { list: true, filter: true, show: true, edit: false },
+        type: "mixed",
+        components: {
+          list: jsonListComponent,
+          show: jsonShowComponent,
+        },
+      },
+    },
+    listProperties: [
+      "id",
+      "seasonId",
+      "isGateDetail",
+      "dateableId",
+      "dateTypeId",
+      "revisionNumber",
+      "isLatestRevision",
+      "isPublished",
+      "publishedData",
+      "userId",
+      "createdAt",
+    ],
+    actions: {
+      new: { isAccessible: false },
+      edit: { isAccessible: false },
+      delete: { isAccessible: false },
+      bulkDelete: { isAccessible: false },
+      list: {
+        async after(response) {
+          response.records?.forEach((record) => {
+            if (record.params) {
+              normalizeJsonProperties(record.params, ["publishedData"]);
+            }
+          });
+          return response;
+        },
+      },
+      show: {
+        async after(response) {
+          if (response.record?.params) {
+            normalizeJsonProperties(response.record.params, ["publishedData"]);
+          }
+          return response;
+        },
+      },
+    },
+  },
+};
+
 const PublishableResource = {
   resource: Publishable,
   options: hasOneLinkOptions("publishableId", [
@@ -1252,6 +1322,7 @@ const adminOptions = {
     ParkResource,
     PendingReminderResource,
     PublishableResource,
+    PublishingStatusResource,
     SeasonChangeLogResource,
     SeasonResource,
     SectionResource,

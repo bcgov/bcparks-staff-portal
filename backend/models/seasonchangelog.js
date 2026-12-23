@@ -21,6 +21,10 @@ export default (sequelize) => {
         as: "seasonChangeLogs",
         onDelete: "CASCADE",
       });
+      SeasonChangeLog.hasMany(models.PublishingStatus, {
+        foreignKey: "seasonChangeLogId",
+        as: "publishingStatuses",
+      });
     }
   }
   SeasonChangeLog.init(

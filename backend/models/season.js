@@ -48,6 +48,11 @@ export default (sequelize) => {
         as: "dateRanges",
         onDelete: "CASCADE",
       });
+
+      Season.hasMany(models.PublishingStatus, {
+        foreignKey: "seasonId",
+        as: "publishingStatuses",
+      });
     }
   }
 

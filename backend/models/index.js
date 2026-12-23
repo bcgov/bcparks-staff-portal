@@ -22,6 +22,7 @@ import SeasonChangeLogModel from "./seasonchangelog.js";
 import DateChangeLogModel from "./datechangelog.js";
 import AppSettingModel from "./appsetting.js";
 import PendingReminderModel from "./pendingreminder.js";
+import PublishingStatusModel from "./publishingstatus.js";
 
 // Junction tables with ID columns
 const Dateable = DateableModel(sequelize);
@@ -50,6 +51,7 @@ const SeasonChangeLog = SeasonChangeLogModel(sequelize);
 const DateChangeLog = DateChangeLogModel(sequelize);
 const AppSetting = AppSettingModel(sequelize);
 const PendingReminder = PendingReminderModel(sequelize);
+const PublishingStatus = PublishingStatusModel(sequelize);
 
 const models = {
   Dateable,
@@ -74,6 +76,7 @@ const models = {
   DateChangeLog,
   AppSetting,
   PendingReminder,
+  PublishingStatus,
 };
 
 Object.values(models).forEach((model) => {
@@ -105,4 +108,5 @@ export {
   AccessGroupPark,
   AppSetting,
   PendingReminder,
+  PublishingStatus,
 };
