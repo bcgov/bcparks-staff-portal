@@ -5,17 +5,21 @@ import {
   GateDetail,
   SeasonChangeLog,
   DateType,
+  DateRange,
+  PublishingStatus,
 } from "../models/index.js";
 import { saveSeasonData } from "./saveSeasonData.js";
 import { getGateDetail } from "./seasonDataHelpers.js";
+import { addRevisions } from "./addRevisions.js";
 
 vi.mock("../models/index.js", () => ({
   Season: { findByPk: vi.fn() },
-  DateRange: {},
+  DateRange: { findAll: vi.fn(), bulkCreate: vi.fn(), destroy: vi.fn() },
+  PublishingStatus: { findAll: vi.fn() },
   DateRangeAnnual: { bulkCreate: vi.fn() },
   GateDetail: { upsert: vi.fn(), findOne: vi.fn() },
   SeasonChangeLog: { create: vi.fn() },
-  DateChangeLog: {},
+  DateChangeLog: { bulkCreate: vi.fn() },
   DateType: { findOne: vi.fn() },
   Dateable: {},
   Feature: {},
@@ -23,6 +27,8 @@ vi.mock("../models/index.js", () => ({
   Park: {},
   User: {},
 }));
+
+vi.mock("./addRevisions.js", () => ({ addRevisions: vi.fn() }));
 
 const oldGateDetail = {
   id: 96,
@@ -67,6 +73,8 @@ beforeEach(() => {
   GateDetail.findOne.mockResolvedValue(oldGateDetail);
   SeasonChangeLog.create.mockResolvedValue({ id: 3 });
   Season.findByPk.mockResolvedValue(season);
+  DateRange.findAll.mockResolvedValue([]);
+  PublishingStatus.findAll.mockResolvedValue([]);
 });
 
 describe("saveSeasonData gate snapshots", () => {
@@ -242,5 +250,78 @@ describe("saveSeasonData gate snapshots", () => {
       }),
       { transaction: params.transaction },
     );
+  });
+});
+
+describe("saveSeasonData publishing statuses", () => {
+  const operationRange = {
+    id: 500,
+    dateableId: 10,
+    dateTypeId: 1,
+    startDate: "2027-05-01",
+    endDate: "2027-09-30",
+  };
+
+  /** The Operation dates and gate hours of the season are published. */
+  beforeEach(() => {
+    DateRange.findAll.mockResolvedValue([operationRange]);
+    PublishingStatus.findAll.mockResolvedValue([
+      { dateableId: 10, dateTypeId: 1 },
+      { dateableId: null, dateTypeId: null },
+    ]);
+  });
+
+  it("marks changed published date types and gate hours as not published", async () => {
+    GateDetail.findOne.mockResolvedValue({ ...oldGateDetail, hasGate: false });
+
+    await saveSeasonData({
+      ...params,
+      gateDetail: { hasGate: false },
+      dateRanges: [
+        { ...operationRange, endDate: "2027-10-15" },
+        // Reservation dates aren't published, so they stay as they are
+        { dateableId: 10, dateTypeId: 2, startDate: null, endDate: null },
+      ],
+    });
+
+    expect(addRevisions).toHaveBeenCalledWith(
+      PublishingStatus,
+      [
+        {
+          key: {
+            seasonId: 1,
+            isGateDetail: false,
+            dateableId: 10,
+            dateTypeId: 1,
+          },
+          data: { isPublished: false, userId: 2, seasonChangeLogId: 3 },
+        },
+        {
+          key: {
+            seasonId: 1,
+            isGateDetail: true,
+            dateableId: null,
+            dateTypeId: null,
+          },
+          data: { isPublished: false, userId: 2, seasonChangeLogId: 3 },
+        },
+      ],
+      params.transaction,
+    );
+  });
+
+  it("leaves published rows alone when their values are saved unchanged", async () => {
+    await saveSeasonData({ ...params, dateRanges: [{ ...operationRange }] });
+
+    expect(PublishingStatus.findAll).not.toHaveBeenCalled();
+    expect(addRevisions).not.toHaveBeenCalled();
+  });
+
+  it("marks a date type as not published when one of its ranges is deleted", async () => {
+    await saveSeasonData({ ...params, deletedDateRangeIds: [500] });
+
+    expect(addRevisions.mock.calls[0][1].map(({ key }) => key)).toEqual([
+      { seasonId: 1, isGateDetail: false, dateableId: 10, dateTypeId: 1 },
+    ]);
   });
 });

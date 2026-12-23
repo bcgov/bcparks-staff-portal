@@ -1,4 +1,87 @@
+import _ from "lodash";
 import { DateRange, DateType } from "../models/index.js";
+
+/**
+ * Returns the Dateable + DateType keys whose date ranges a season save
+ * changes: new ranges, existing ranges with different dates, and
+ * deleted ranges. Values are compared with the stored ones, so a range saved
+ * with its stored values is unchanged.
+ * @param {Object} params Parameters for date-range change detection
+ * @param {number} params.seasonId Season ID being saved
+ * @param {Array} params.dateRanges DateRanges from the request payload
+ * @param {Array<number>} params.deletedDateRangeIds DateRange IDs marked for deletion
+ * @param {Transaction} params.transaction Database transaction
+ * @returns {Promise<Array<{dateableId: number, dateTypeId: number}>>} Distinct changed keys
+ */
+export async function getChangedDateRangeKeys({
+  seasonId,
+  dateRanges,
+  deletedDateRangeIds,
+  transaction,
+}) {
+  const existingRanges = await DateRange.findAll({
+    attributes: ["id", "dateTypeId", "dateableId", "startDate", "endDate"],
+    where: {
+      seasonId,
+    },
+    transaction,
+  });
+
+  const existingById = new Map(
+    existingRanges.map((range) => [range.id, range]),
+  );
+
+  const changedKeys = [];
+
+  (dateRanges || []).forEach((dateRange) => {
+    // New ranges (no ID) are always a change.
+    if (!dateRange.id) {
+      changedKeys.push({
+        dateableId: dateRange.dateableId,
+        dateTypeId: dateRange.dateTypeId,
+      });
+      return;
+    }
+
+    const existing = existingById.get(dateRange.id);
+
+    // Skip IDs that aren't in this season
+    if (!existing) return;
+
+    // Updated ranges: same ID but different dates
+    const incomingStart = dateRange.startDate ?? null;
+    const incomingEnd = dateRange.endDate ?? null;
+    const existingStart = existing.startDate ?? null;
+    const existingEnd = existing.endDate ?? null;
+    const datesChanged =
+      incomingStart !== existingStart || incomingEnd !== existingEnd;
+
+    // Add the changed range's key
+    if (datesChanged) {
+      changedKeys.push({
+        dateableId: existing.dateableId,
+        dateTypeId: existing.dateTypeId,
+      });
+    }
+  });
+
+  // Deleting an existing range is a change.
+  (deletedDateRangeIds || []).forEach((id) => {
+    const existing = existingById.get(id);
+
+    if (existing) {
+      changedKeys.push({
+        dateableId: existing.dateableId,
+        dateTypeId: existing.dateTypeId,
+      });
+    }
+  });
+
+  return _.uniqBy(
+    changedKeys,
+    ({ dateableId, dateTypeId }) => `${dateableId}-${dateTypeId}`,
+  );
+}
 
 /**
  * Detects whether the request changes any date ranges for a given date type.
@@ -30,63 +113,12 @@ export default async function hasDateRangeChanges({
     return false;
   }
 
-  const dateTypeId = dateType.id;
-
-  const existingRanges = await DateRange.findAll({
-    attributes: ["id", "dateTypeId", "dateableId", "startDate", "endDate"],
-    where: {
-      seasonId,
-      dateTypeId,
-    },
+  const changedKeys = await getChangedDateRangeKeys({
+    seasonId,
+    dateRanges,
+    deletedDateRangeIds,
     transaction,
   });
 
-  const existingById = new Map(
-    existingRanges.map((range) => [range.id, range]),
-  );
-
-  // New ranges (no ID) are always a change.
-  const hasCreate = (dateRanges || []).some(
-    (dateRange) => !dateRange.id && dateRange.dateTypeId === dateTypeId,
-  );
-
-  if (hasCreate) {
-    return true;
-  }
-
-  // Updated ranges: same ID but changed values.
-  const hasUpdate = (dateRanges || []).some((dateRange) => {
-    if (!dateRange.id) {
-      return false;
-    }
-
-    const existing = existingById.get(dateRange.id);
-
-    if (!existing) {
-      return false;
-    }
-
-    const incomingStart = dateRange.startDate ?? null;
-    const incomingEnd = dateRange.endDate ?? null;
-    const existingStart = existing.startDate ?? null;
-    const existingEnd = existing.endDate ?? null;
-    const incomingDateableId = dateRange.dateableId ?? existing.dateableId;
-
-    return (
-      incomingDateableId !== existing.dateableId ||
-      incomingStart !== existingStart ||
-      incomingEnd !== existingEnd
-    );
-  });
-
-  if (hasUpdate) {
-    return true;
-  }
-
-  if (!deletedDateRangeIds?.length) {
-    return false;
-  }
-
-  // Deleting an existing range is a change.
-  return deletedDateRangeIds.some((id) => existingById.has(id));
+  return changedKeys.some((key) => key.dateTypeId === dateType.id);
 }

@@ -2,6 +2,8 @@ import _ from "lodash";
 import { Op } from "sequelize";
 import * as DATE_TYPE from "../constants/dateType.js";
 import { GATE_DETAIL_ATTRIBUTES } from "./seasonDataHelpers.js";
+import { getChangedDateRangeKeys } from "./hasDateRangeChanges.js";
+import { addRevisions } from "./addRevisions.js";
 import {
   Season,
   DateRange,
@@ -10,6 +12,7 @@ import {
   SeasonChangeLog,
   DateChangeLog,
   DateType,
+  PublishingStatus,
 } from "../models/index.js";
 
 /**
@@ -79,6 +82,60 @@ export async function updateStatus(
   return season.save({
     transaction,
   });
+}
+
+/**
+ * Adds a new published status for changed keys, marking them as not yet published.
+ * Previously published data remains in Strapi until it is republished with the new changes.
+ * @param {Object} params Parameters
+ * @param {number} params.seasonId Season ID
+ * @param {Array<{isGateDetail: boolean, dateableId: number|null, dateTypeId: number|null}>} params.changedKeys
+ *   Date types and gate hours changed by the save
+ * @param {number} params.userId User ID making the changes
+ * @param {number} params.seasonChangeLogId The save's SeasonChangeLog ID
+ * @param {Transaction} params.transaction Database transaction
+ * @returns {Promise<void>}
+ */
+async function markChangesNotPublished({
+  seasonId,
+  changedKeys,
+  userId,
+  seasonChangeLogId,
+  transaction,
+}) {
+  // Nothing changed, so there's nothing waiting to be published
+  if (changedKeys.length === 0) return;
+
+  // Get the currently published keys for this season
+  const published = await PublishingStatus.findAll({
+    attributes: ["dateableId", "dateTypeId"],
+    where: { seasonId, isLatestRevision: true, isPublished: true },
+    raw: true,
+    transaction,
+  });
+
+  // Create a set of keys representing the currently published rows for quick lookup
+  // Gate hours rows have null IDs, so their key is "null-null"
+  const publishedKeys = new Set(
+    published.map(
+      ({ dateableId, dateTypeId }) => `${dateableId}-${dateTypeId}`,
+    ),
+  );
+
+  await addRevisions(
+    PublishingStatus,
+    changedKeys
+      // Only add revisions for keys that are currently published
+      .filter(({ dateableId, dateTypeId }) =>
+        publishedKeys.has(`${dateableId}-${dateTypeId}`),
+      )
+      // Map the remaining keys to the key/data format expected by addRevisions
+      .map((key) => ({
+        key: { seasonId, ...key },
+        data: { isPublished: false, userId, seasonChangeLogId },
+      })),
+    transaction,
+  );
 }
 
 /**
@@ -198,6 +255,24 @@ export async function saveSeasonData({
     });
   }
 
+  // Find what this save operation changes, before the date ranges are written
+  const changedDateKeys = await getChangedDateRangeKeys({
+    seasonId: season.id,
+    dateRanges: filteredDateRanges,
+    deletedDateRangeIds,
+    transaction,
+  });
+
+  // Convert old gate detail to plain object if necessary for comparison
+  const oldGateValues = oldGateDetail?.get
+    ? oldGateDetail.get({ plain: true })
+    : oldGateDetail;
+
+  // Determine if the gate detail has changed compared to the old value
+  const gateChanged =
+    !isWinterSeason &&
+    !_.isEqual(oldGateValues ?? null, gateDetailNewValue ?? null);
+
   // Create season change log with the notes
   const seasonChangeLog = await SeasonChangeLog.create(
     {
@@ -213,6 +288,23 @@ export async function saveSeasonData({
     },
     { transaction },
   );
+
+  // Write new PublishingStatus entries for the changed keys,
+  // marking them as not yet published.
+  await markChangesNotPublished({
+    seasonId: season.id,
+    changedKeys: [
+      // Keys for changed date ranges
+      ...changedDateKeys.map((key) => ({ isGateDetail: false, ...key })),
+      // Key for changed gate detail (if it has changed)
+      ...(gateChanged
+        ? [{ isGateDetail: true, dateableId: null, dateTypeId: null }]
+        : []),
+    ],
+    userId,
+    seasonChangeLogId: seasonChangeLog.id,
+    transaction,
+  });
 
   // Update the season object with the new status and readyToPublish values
   const saveSeason = updateStatus(season.id, newStatus, savedWithErrors, {
