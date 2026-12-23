@@ -20,7 +20,10 @@ export default (sequelize) => {
   }
   DateType.init(
     {
-      name: DataTypes.STRING,
+      name: {
+        type: DataTypes.STRING,
+        allowNull: false,
+      },
       description: DataTypes.TEXT,
 
       parkLevel: {

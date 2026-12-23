@@ -49,10 +49,27 @@ export default (sequelize) => {
   }
   ParkArea.init(
     {
-      name: DataTypes.STRING,
-      parkId: DataTypes.INTEGER,
-      dateableId: DataTypes.INTEGER,
-      active: DataTypes.BOOLEAN,
+      name: {
+        type: DataTypes.STRING,
+        allowNull: false,
+      },
+      parkId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+      },
+      publishableId: {
+        type: DataTypes.INTEGER,
+        unique: true,
+      },
+      dateableId: {
+        type: DataTypes.INTEGER,
+        unique: true,
+      },
+      active: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: true,
+      },
 
       inReservationSystem: {
         type: DataTypes.BOOLEAN,

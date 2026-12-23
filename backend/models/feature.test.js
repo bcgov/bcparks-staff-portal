@@ -8,6 +8,9 @@ import migration from "../migrations/20261013215136-require-feature-type-id.js";
 AdminJS.registerAdapter({ Database, Resource });
 
 describe("Feature feature type validation", () => {
+  // Other required fields, so each test only checks featureTypeId
+  const validFields = { name: "Test feature", parkId: 1 };
+
   let sequelize;
   let Feature;
   let resource;
@@ -34,7 +37,9 @@ describe("Feature feature type validation", () => {
   it.each([{}, { featureTypeId: null }])(
     "rejects missing type in %j",
     async (params) => {
-      await expect(Feature.build(params).validate()).rejects.toMatchObject({
+      await expect(
+        Feature.build({ ...validFields, ...params }).validate(),
+      ).rejects.toMatchObject({
         errors: [
           {
             path: "featureTypeId",
@@ -47,7 +52,7 @@ describe("Feature feature type validation", () => {
   );
 
   it("accepts a selected feature type", async () => {
-    const feature = Feature.build({ featureTypeId: 1 });
+    const feature = Feature.build({ ...validFields, featureTypeId: 1 });
 
     await expect(feature.validate()).resolves.toBe(feature);
   });
