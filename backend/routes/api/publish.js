@@ -4,6 +4,7 @@ import { Op } from "sequelize";
 import { format } from "date-fns";
 import _ from "lodash";
 
+import sequelize from "../../db/connection.js";
 import {
   DateRange,
   DateRangeAnnual,
@@ -26,6 +27,10 @@ import * as SEASON_TYPE from "../../constants/seasonType.js";
 import splitArray from "../../utils/splitArray.js";
 import { GATE_DETAIL_ATTRIBUTES } from "../../utils/seasonDataHelpers.js";
 import { queueStrapiTask } from "../../utils/strapi/strapiTaskQueue.js";
+import {
+  addPublishingRevisions,
+  getPublishedSeasonIds,
+} from "../../utils/publishingStatus.js";
 
 const router = Router();
 
@@ -182,7 +187,7 @@ router.get(
   "/ready-to-publish",
   asyncHandler(async (req, res) => {
     // Get all seasons that are approved
-    const approvedSeasons = await Season.findAll({
+    const allApprovedSeasons = await Season.findAll({
       where: {
         status: STATUS.APPROVED,
       },
@@ -195,6 +200,14 @@ router.get(
       ],
       raw: true,
     });
+
+    // Leave out seasons that are already published and haven't changed since
+    const publishedSeasonIds = await getPublishedSeasonIds(
+      allApprovedSeasons.map((season) => season.id),
+    );
+    const approvedSeasons = allApprovedSeasons.filter(
+      (season) => !publishedSeasonIds.has(season.id),
+    );
 
     // Return if no seasons found
     if (!approvedSeasons || approvedSeasons.length === 0) {
@@ -404,7 +417,9 @@ function formatDate(date) {
  * Fetches date ranges for an entity and season, and formats them for publishing.
  * @param {Object} entity The entity object (e.g., Park, Feature)
  * @param {Season} season The season object
- * @returns {Array} Array of formatted DateRange objects (may be empty, e.g. hasGate=false with no tiers)
+ * @returns {Promise<{dateRanges: Array, publishedDateTypes: Array}>} The formatted
+ *   DateRange objects (may be empty, e.g. hasGate=false with no tiers), and the
+ *   same ranges grouped into one publish state entry per date type
  */
 async function formatDateRanges(entity, season) {
   // Fetch all date ranges for this season
@@ -429,7 +444,7 @@ async function formatDateRanges(entity, season) {
   // no tiers has no applicable date types), so publish an empty array rather
   // than blocking the entity's whole publish (gate info, etc).
   if (dateRangesRows.length === 0) {
-    return [];
+    return { dateRanges: [], publishedDateTypes: [] };
   }
 
   // Get all the DateRangeAnnual data for this season/entity
@@ -450,7 +465,7 @@ async function formatDateRanges(entity, season) {
   );
 
   // Transform date ranges to API format
-  return dateRangesRows.map((dateRange) => {
+  const formattedRows = dateRangesRows.map((dateRange) => {
     const hasStartDate = Boolean(dateRange.startDate);
     const hasEndDate = Boolean(dateRange.endDate);
 
@@ -471,16 +486,32 @@ async function formatDateRanges(entity, season) {
     }
 
     return {
-      id: dateRange.id,
-      isActive: true, // Must be true if the entity has dates being published
-      isDateAnnual,
-      // null (a blank date) means the date was intentionally cleared in DOOT,
-      // Strapi removes it rather than keeping a stale value.
-      startDate: hasStartDate ? formatDate(dateRange.startDate) : null,
-      endDate: hasEndDate ? formatDate(dateRange.endDate) : null,
-      dateTypeNumber: dateRange.dateType.dateTypeNumber,
+      dateTypeId: dateRange.dateTypeId,
+      formatted: {
+        id: dateRange.id,
+        isActive: true, // Must be true if the entity has dates being published
+        isDateAnnual,
+        // null (a blank date) means the date was intentionally cleared in DOOT,
+        // Strapi removes it rather than keeping a stale value.
+        startDate: hasStartDate ? formatDate(dateRange.startDate) : null,
+        endDate: hasEndDate ? formatDate(dateRange.endDate) : null,
+        dateTypeNumber: dateRange.dateType.dateTypeNumber,
+      },
     };
   });
+
+  // One publish state entry per date type, holding what was sent for it
+  const rowsByDateTypeId = _.groupBy(formattedRows, "dateTypeId");
+  const publishedDateTypes = Object.values(rowsByDateTypeId).map((rows) => ({
+    dateableId: entity.dateableId,
+    dateTypeId: rows[0].dateTypeId,
+    publishedData: rows.map((row) => row.formatted),
+  }));
+
+  return {
+    dateRanges: formattedRows.map((row) => row.formatted),
+    publishedDateTypes,
+  };
 }
 
 /**
@@ -512,10 +543,19 @@ function shouldPublishGateInfo(season) {
 }
 
 /**
+ * A season's formatted publish data.
+ * @typedef {Object} FormattedSeason
+ * @property {Array<Object>} items Items for the publish payload
+ * @property {Array<Object>} publishedDateTypes One entry per Dateable + DateType sent,
+ *   with its formatted date ranges (see formatDateRanges)
+ * @property {Object|null} gateInfo The season's gate info that was sent, or null if none
+ */
+
+/**
  * Fetches and formats Park-level data for publishing.
  * @param {Park} park The Park object for the season
  * @param {Season} season The season object
- * @returns {Object|null} Formatted park data for publishing, or null to skip publishing
+ * @returns {Promise<FormattedSeason|null>} Formatted park data for publishing, or null to skip publishing
  */
 async function formatParkData(park, season) {
   // Return null to skip publishing if the ORCS code is missing
@@ -523,7 +563,10 @@ async function formatParkData(park, season) {
   if (!park.orcs) return null;
 
   try {
-    const dateRanges = await formatDateRanges(park, season);
+    const { dateRanges, publishedDateTypes } = await formatDateRanges(
+      park,
+      season,
+    );
 
     // Return formatted Park data
     const parkData = {
@@ -538,7 +581,11 @@ async function formatParkData(park, season) {
       parkData.gateInfo = formatGateInfo(park.gateDetails);
     }
 
-    return parkData;
+    return {
+      items: [parkData],
+      publishedDateTypes,
+      gateInfo: parkData.gateInfo ?? null,
+    };
   } catch (error) {
     console.error("Error formatting date ranges for park:", error);
     return null;
@@ -551,7 +598,7 @@ async function formatParkData(park, season) {
  * @param {Season} season The season object
  * @param {boolean} includeGateInfo Whether to include gate info (default: false).
  *   Ignored for winter fee seasons, which never include gate info.
- * @returns {Object|null} Formatted feature data for publishing, or null to skip publishing
+ * @returns {Promise<FormattedSeason|null>} Formatted feature data for publishing, or null to skip publishing
  */
 async function formatFeatureData(feature, season, includeGateInfo = false) {
   // Return null to skip publishing if the ORCS Feature Number is missing
@@ -559,7 +606,10 @@ async function formatFeatureData(feature, season, includeGateInfo = false) {
   if (!feature.orcsFeatureNumber) return null;
 
   try {
-    const dateRanges = await formatDateRanges(feature, season);
+    const { dateRanges, publishedDateTypes } = await formatDateRanges(
+      feature,
+      season,
+    );
 
     // Return formatted Feature data
     const featureData = {
@@ -574,7 +624,11 @@ async function formatFeatureData(feature, season, includeGateInfo = false) {
       featureData.gateInfo = formatGateInfo(feature.gateDetails);
     }
 
-    return featureData;
+    return {
+      items: [featureData],
+      publishedDateTypes,
+      gateInfo: featureData.gateInfo ?? null,
+    };
   } catch (error) {
     console.error("Error formatting date ranges for feature:", error);
     return null;
@@ -585,7 +639,7 @@ async function formatFeatureData(feature, season, includeGateInfo = false) {
  * Formats ParkArea data for publishing, including all Features within the ParkArea.
  * @param {ParkArea} parkArea The ParkArea object
  * @param {Season} season The season object
- * @returns {Array|null} Array of formatted data objects for the Area and its Features, or null to skip publishing
+ * @returns {Promise<FormattedSeason|null>} Formatted data for the Area and its Features, or null to skip publishing
  */
 async function formatParkAreaData(parkArea, season) {
   // Return null to skip publishing if the ORCS Area Number is missing
@@ -617,6 +671,7 @@ async function formatParkAreaData(parkArea, season) {
 
   // Fetch and format data for each applicable Feature in the ParkArea
   const formattedFeatures = [];
+  const publishedDateTypes = [];
 
   for (const feature of features) {
     // Features in park areas should not have gate info
@@ -626,10 +681,47 @@ async function formatParkAreaData(parkArea, season) {
     // return null to skip publishing this entire Area and its Features
     if (!featureData) return null;
 
-    formattedFeatures.push(featureData);
+    formattedFeatures.push(...featureData.items);
+    publishedDateTypes.push(...featureData.publishedDateTypes);
   }
 
-  return [formattedParkArea, ...formattedFeatures];
+  return {
+    items: [formattedParkArea, ...formattedFeatures],
+    publishedDateTypes,
+    gateInfo: formattedParkArea.gateInfo ?? null,
+  };
+}
+
+/**
+ * Builds the publish revisions to record for one published season: one per
+ * date type sent, plus one for the gate hours when gate info was sent.
+ * @param {Season} season The published season
+ * @param {FormattedSeason} formattedSeason What was sent for the season
+ * @param {number} seasonChangeLogId The SeasonChangeLog recording the publish
+ * @returns {Array<Object>} Revision values for addPublishingRevisions
+ */
+function getPublishRevisions(season, formattedSeason, seasonChangeLogId) {
+  const revisions = formattedSeason.publishedDateTypes.map((dateType) => ({
+    seasonId: season.id,
+    isGateDetail: false,
+    dateableId: dateType.dateableId,
+    dateTypeId: dateType.dateTypeId,
+    isPublished: true,
+    publishedData: dateType.publishedData,
+    seasonChangeLogId,
+  }));
+
+  if (formattedSeason.gateInfo) {
+    revisions.push({
+      seasonId: season.id,
+      isGateDetail: true,
+      isPublished: true,
+      publishedData: formattedSeason.gateInfo,
+      seasonChangeLogId,
+    });
+  }
+
+  return revisions;
 }
 
 // Send data to the API
@@ -641,7 +733,7 @@ router.post(
     const seasonIds = req.body.seasonIds;
 
     // Fetch all approved seasons that are ready to publish
-    const seasons = await Season.findAll({
+    const approvedSeasons = await Season.findAll({
       where: {
         id: { [Op.in]: seasonIds },
         status: STATUS.APPROVED,
@@ -697,6 +789,14 @@ router.post(
       ],
     });
 
+    // Skip seasons that are already published and haven't changed since
+    const alreadyPublishedSeasonIds = await getPublishedSeasonIds(
+      approvedSeasons.map((season) => season.id),
+    );
+    const seasons = approvedSeasons.filter(
+      (season) => !alreadyPublishedSeasonIds.has(season.id),
+    );
+
     // Create a map of gate details by season ID for lookup when creating change logs
     const gateDetailsBySeasonId = new Map(
       seasons.map((season) => {
@@ -715,8 +815,8 @@ router.post(
     // Build array of details for each season to be published
     const publishData = [];
 
-    // Keep an array of processed season IDs so we can update the status
-    const publishedSeasonIds = [];
+    // Keep the processed seasons and what was sent for each, to record their publish state
+    const publishedSeasons = [];
 
     if (seasons.length === 0) {
       // Skip sending to Strapi if there are no seasons to publish
@@ -737,48 +837,34 @@ router.post(
         continue;
       }
 
+      let formattedSeason = null;
+
       if (publishableEntity.type === "park") {
         // If the Season is for a Park, fetch the Park-level dates and format the data
-        const parkData = await formatParkData(publishableEntity.park, season);
-
-        // If the formatting function returned null for any reason,
-        // skip publishing this Park
-        if (!parkData) continue;
-
-        // Add formatted park data to publishing payload
-        publishData.push(parkData);
-        publishedSeasonIds.push(season.id);
+        formattedSeason = await formatParkData(publishableEntity.park, season);
       } else if (publishableEntity.type === "feature") {
         // If the season is for a Feature, fetch the Feature's dates and format the data
         // Independent features (not in park area) should include gate info
-        const featureData = await formatFeatureData(
+        formattedSeason = await formatFeatureData(
           publishableEntity.feature,
           season,
           true,
         );
-
-        // If the formatting function returned null for any reason,
-        // skip publishing this Feature
-        if (!featureData) continue;
-
-        // Add formatted feature data to publishing payload
-        publishData.push(featureData);
-        publishedSeasonIds.push(season.id);
       } else if (publishableEntity.type === "parkArea") {
         // If the season is for a Park Area, fetch the Park Area's feature dates and format the data
-        const parkAreaData = await formatParkAreaData(
+        formattedSeason = await formatParkAreaData(
           publishableEntity.parkArea,
           season,
         );
-
-        // If the formatting function returned null for any reason,
-        // skip publishing this Park Area and its Features
-        if (!parkAreaData) continue;
-
-        // Add formatted park area and feature data to publishing payload
-        publishData.push(...parkAreaData);
-        publishedSeasonIds.push(season.id);
       }
+
+      // If the formatting function returned null for any reason,
+      // skip publishing this Park, Feature, or Park Area and its Features
+      if (!formattedSeason) continue;
+
+      // Add the formatted data to the publishing payload
+      publishData.push(...formattedSeason.items);
+      publishedSeasons.push({ season, formattedSeason });
     }
 
     // If there are some seasons, but they can't be published due to incomplete data
@@ -822,48 +908,46 @@ router.post(
       }
     }
 
-    // Update season status from publishedSeasonIds
-    await Season.update(
-      { status: STATUS.PUBLISHED },
-      { where: { id: { [Op.in]: publishedSeasonIds } } },
-    );
+    // Record the publish. The season status stays "approved": publish state
+    // lives in PublishingStatuses, one revision per date type and gate sent.
+    await sequelize.transaction(async (transaction) => {
+      // Create a season change log for each published season. Publishing
+      // doesn't change the season status or readyToPublish.
+      const changeLogs = await SeasonChangeLog.bulkCreate(
+        publishedSeasons.map(({ season }) => {
+          const gateDetailValue = gateDetailsBySeasonId.get(season.id) ?? null;
 
-    // Fetch the published seasons
-    const publishedSeasons = await Season.findAll({
-      where: { id: { [Op.in]: publishedSeasonIds } },
-      include: [
-        {
-          model: SeasonChangeLog,
-          as: "changeLogs",
-          separate: true,
-          limit: 1,
-          order: [["createdAt", "DESC"]],
-        },
-      ],
+          return {
+            seasonId: season.id,
+            userId: req.user.id,
+            notes: "",
+            statusOldValue: season.status,
+            statusNewValue: season.status,
+            readyToPublishOldValue: season.readyToPublish,
+            readyToPublishNewValue: season.readyToPublish,
+            gateDetailOldValue: gateDetailValue,
+            gateDetailNewValue: gateDetailValue,
+          };
+        }),
+        { transaction, returning: true },
+      );
+
+      const changeLogIdBySeasonId = new Map(
+        changeLogs.map((changeLog) => [changeLog.seasonId, changeLog.id]),
+      );
+
+      // Mark each date type and gate that was sent as published
+      await addPublishingRevisions(
+        publishedSeasons.flatMap(({ season, formattedSeason }) =>
+          getPublishRevisions(
+            season,
+            formattedSeason,
+            changeLogIdBySeasonId.get(season.id),
+          ),
+        ),
+        { userId: req.user.id, transaction },
+      );
     });
-
-    // Create season change logs for the published seasons
-    const changeLogsToCreate = publishedSeasons.map((season) => {
-      const lastLog = season.changeLogs?.[0];
-
-      const statusOldValue = lastLog?.statusNewValue || STATUS.APPROVED;
-      const readyToPublishValue = lastLog?.readyToPublishNewValue ?? true;
-      const gateDetailValue = gateDetailsBySeasonId.get(season.id) ?? null;
-
-      return {
-        seasonId: season.id,
-        userId: req.user.id,
-        notes: "",
-        statusOldValue,
-        statusNewValue: STATUS.PUBLISHED,
-        readyToPublishOldValue: readyToPublishValue,
-        readyToPublishNewValue: readyToPublishValue,
-        gateDetailOldValue: gateDetailValue,
-        gateDetailNewValue: gateDetailValue,
-      };
-    });
-
-    await SeasonChangeLog.bulkCreate(changeLogsToCreate);
 
     // Send 200 OK response with empty body
     res.send();

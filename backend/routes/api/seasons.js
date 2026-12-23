@@ -18,6 +18,7 @@ import {
   fetchHasGateHistory,
 } from "../../utils/seasonApprovalHelpers.js";
 import { sendSeasonNotifications } from "../../utils/email/seasonNotifications.js";
+import { isSeasonPublished } from "../../utils/publishingStatus.js";
 
 import {
   Park,
@@ -192,6 +193,8 @@ router.get(
       lastUpdated,
       requiresInformationSvcApproval,
       requiresReservationSvcApproval,
+      // Published, and not edited since (the season status stays "approved")
+      isPublished: await isSeasonPublished(seasonModel.id),
     };
 
     // Combine current and previous Park-level winter fee dates
@@ -360,6 +363,8 @@ router.get(
       lastUpdated,
       requiresInformationSvcApproval,
       requiresReservationSvcApproval,
+      // Published, and not edited since (the season status stays "approved")
+      isPublished: await isSeasonPublished(seasonModel.id),
     };
 
     // Combine current and previous Park-level winter fee dates
@@ -545,6 +550,8 @@ router.get(
       lastUpdated,
       requiresInformationSvcApproval,
       requiresReservationSvcApproval,
+      // Published, and not edited since (the season status stays "approved")
+      isPublished: await isSeasonPublished(seasonModel.id),
     };
 
     // Add datesCanSpan2Years flag at the season level.
