@@ -23,10 +23,10 @@
     "@digitalspace/bcparks-bootstrap-theme": "^1.4.6",
     "@fortawesome/fontawesome-svg-core": "^6.7.2",
     "@fortawesome/react-fontawesome": "^0.2.6",
-    "@tanstack/react-query": "^5.108.8",
+    "@tanstack/react-query": "^5.108.9",
     "@vitejs/plugin-react-swc": "^4.3.3",
-    "axios": "^1.22.0",
-    "ckeditor5": "^49.3.1",
+    "axios": "^1.23.0",
+    "ckeditor5": "^49.3.2",
     "classnames": "^2.5.1",
     "date-fns": "^4.4.0",
     "file-saver": "^2.0.5",
@@ -48,7 +48,7 @@
     "react-select": "^5.10.2",
     "sass-embedded": "^1.109.0",
     "usehooks-ts": "^3.1.1",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "web-vitals": "^4.2.4"
   },
   "devDependencies": {
