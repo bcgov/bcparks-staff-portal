@@ -6,7 +6,7 @@
 // Every write locks the affected Season rows first, so concurrent publishes and
 // saves of a season take turns instead of computing the same next revision.
 
-import { col, fn, Op } from "sequelize";
+import { col, fn, Op, Transaction } from "sequelize";
 import { PublishingStatus, Season } from "../models/index.js";
 
 // The System user, for revisions written by tasks with no real user
@@ -42,16 +42,22 @@ function inTransaction(transaction, callback) {
  * Locks the given Season rows until the transaction ends, in ID order so two
  * writers can't deadlock. Saves already lock the Season row they update, so
  * this also makes publish state writes wait for an in-progress save.
+ * Uses FOR NO KEY UPDATE, which still conflicts with itself and with Season
+ * updates, but not with the KEY SHARE locks taken when a SeasonChangeLog is
+ * inserted. FOR UPDATE would deadlock two writers that each inserted a change
+ * log for the same season first.
  * @param {Array<number>} seasonIds Season IDs
  * @param {Transaction} transaction Sequelize transaction
  * @returns {Promise<void>}
  */
-async function lockSeasons(seasonIds, transaction) {
+export async function lockSeasons(seasonIds, transaction) {
+  if (!seasonIds?.length) return;
+
   await Season.findAll({
     attributes: ["id"],
     where: { id: { [Op.in]: seasonIds } },
     order: [["id", "ASC"]],
-    lock: true,
+    lock: Transaction.LOCK.NO_KEY_UPDATE,
     raw: true,
     transaction,
   });

@@ -30,6 +30,7 @@ import { queueStrapiTask } from "../../utils/strapi/strapiTaskQueue.js";
 import {
   addPublishingRevisions,
   getPublishedSeasonIds,
+  lockSeasons,
   retireUnsentKeys,
 } from "../../utils/publishingStatus.js";
 
@@ -733,185 +734,189 @@ router.post(
   asyncHandler(async (req, res) => {
     const seasonIds = req.body.seasonIds;
 
-    // Fetch all approved seasons that are ready to publish
-    const approvedSeasons = await Season.findAll({
-      where: {
-        id: { [Op.in]: seasonIds },
-        status: STATUS.APPROVED,
-        readyToPublish: true,
-      },
+    // Lock the requested seasons before checking which can be published, and
+    // hold the lock until the publish is recorded. A save that commits after
+    // the payload is read then waits, and marks its edits unpublished after
+    // this publish, instead of having them recorded as published here.
+    const error = await sequelize.transaction(async (transaction) => {
+      await lockSeasons(seasonIds, transaction);
 
-      include: [
-        // Entity details for park/area/feature
-        {
-          model: Park,
-          as: "park",
-
-          attributes: ["id", "orcs", "publishableId", "dateableId"],
-
-          include: [
-            {
-              model: GateDetail,
-              as: "gateDetails",
-              attributes: GATE_DETAIL_ATTRIBUTES,
-            },
-          ],
+      // Fetch all approved seasons that are ready to publish
+      const approvedSeasons = await Season.findAll({
+        where: {
+          id: { [Op.in]: seasonIds },
+          status: STATUS.APPROVED,
+          readyToPublish: true,
         },
 
-        {
-          model: ParkArea,
-          as: "parkArea",
+        include: [
+          // Entity details for park/area/feature
+          {
+            model: Park,
+            as: "park",
 
-          attributes: ["id", "publishableId", "orcsAreaNumber"],
+            attributes: ["id", "orcs", "publishableId", "dateableId"],
 
-          include: [
-            {
-              model: GateDetail,
-              as: "gateDetails",
-              attributes: GATE_DETAIL_ATTRIBUTES,
-            },
-          ],
-        },
+            include: [
+              {
+                model: GateDetail,
+                as: "gateDetails",
+                attributes: GATE_DETAIL_ATTRIBUTES,
+              },
+            ],
+          },
 
-        {
-          model: Feature,
-          as: "feature",
+          {
+            model: ParkArea,
+            as: "parkArea",
 
-          attributes: FEATURE_ATTRIBUTES,
+            attributes: ["id", "publishableId", "orcsAreaNumber"],
 
-          include: [
-            {
-              model: GateDetail,
-              as: "gateDetails",
-              attributes: GATE_DETAIL_ATTRIBUTES,
-            },
-          ],
-        },
-      ],
-    });
+            include: [
+              {
+                model: GateDetail,
+                as: "gateDetails",
+                attributes: GATE_DETAIL_ATTRIBUTES,
+              },
+            ],
+          },
 
-    // Skip seasons that are already published and haven't changed since
-    const alreadyPublishedSeasonIds = await getPublishedSeasonIds(
-      approvedSeasons.map((season) => season.id),
-    );
-    const seasons = approvedSeasons.filter(
-      (season) => !alreadyPublishedSeasonIds.has(season.id),
-    );
+          {
+            model: Feature,
+            as: "feature",
 
-    // Create a map of gate details by season ID for lookup when creating change logs
-    const gateDetailsBySeasonId = new Map(
-      seasons.map((season) => {
-        const entity = getPublishableEntity(season);
-        const gateDetails = entity?.[entity.type]?.gateDetails;
+            attributes: FEATURE_ATTRIBUTES,
 
-        return [
-          season.id,
-          shouldPublishGateInfo(season)
-            ? (gateDetails?.toJSON() ?? null)
-            : null,
-        ];
-      }),
-    );
+            include: [
+              {
+                model: GateDetail,
+                as: "gateDetails",
+                attributes: GATE_DETAIL_ATTRIBUTES,
+              },
+            ],
+          },
+        ],
 
-    // Build array of details for each season to be published
-    const publishData = [];
-
-    // Keep the processed seasons and what was sent for each, to record their publish state
-    const publishedSeasons = [];
-
-    if (seasons.length === 0) {
-      // Skip sending to Strapi if there are no seasons to publish
-      console.error("No seasons found to publish.");
-      res.status(400).json({
-        error: "No seasons found to publish.",
+        transaction,
       });
-      return;
-    }
 
-    for (const season of seasons) {
-      const publishableEntity = getPublishableEntity(season);
+      // Skip seasons that are already published and haven't changed since
+      const alreadyPublishedSeasonIds = await getPublishedSeasonIds(
+        approvedSeasons.map((season) => season.id),
+        { transaction },
+      );
+      const seasons = approvedSeasons.filter(
+        (season) => !alreadyPublishedSeasonIds.has(season.id),
+      );
 
-      if (!publishableEntity) {
-        console.warn(
-          `No publishable entity found for publishableId: ${season.publishableId} (season ID: ${season.id})`,
-        );
-        continue;
+      // Create a map of gate details by season ID for lookup when creating change logs
+      const gateDetailsBySeasonId = new Map(
+        seasons.map((season) => {
+          const entity = getPublishableEntity(season);
+          const gateDetails = entity?.[entity.type]?.gateDetails;
+
+          return [
+            season.id,
+            shouldPublishGateInfo(season)
+              ? (gateDetails?.toJSON() ?? null)
+              : null,
+          ];
+        }),
+      );
+
+      // Build array of details for each season to be published
+      const publishData = [];
+
+      // Keep the processed seasons and what was sent for each, to record their publish state
+      const publishedSeasons = [];
+
+      if (seasons.length === 0) {
+        // Skip sending to Strapi if there are no seasons to publish
+        return "No seasons found to publish.";
       }
 
-      let formattedSeason = null;
+      for (const season of seasons) {
+        const publishableEntity = getPublishableEntity(season);
 
-      if (publishableEntity.type === "park") {
-        // If the Season is for a Park, fetch the Park-level dates and format the data
-        formattedSeason = await formatParkData(publishableEntity.park, season);
-      } else if (publishableEntity.type === "feature") {
-        // If the season is for a Feature, fetch the Feature's dates and format the data
-        // Independent features (not in park area) should include gate info
-        formattedSeason = await formatFeatureData(
-          publishableEntity.feature,
-          season,
-          true,
-        );
-      } else if (publishableEntity.type === "parkArea") {
-        // If the season is for a Park Area, fetch the Park Area's feature dates and format the data
-        formattedSeason = await formatParkAreaData(
-          publishableEntity.parkArea,
-          season,
-        );
+        if (!publishableEntity) {
+          console.warn(
+            `No publishable entity found for publishableId: ${season.publishableId} (season ID: ${season.id})`,
+          );
+          continue;
+        }
+
+        let formattedSeason = null;
+
+        if (publishableEntity.type === "park") {
+          // If the Season is for a Park, fetch the Park-level dates and format the data
+          formattedSeason = await formatParkData(
+            publishableEntity.park,
+            season,
+          );
+        } else if (publishableEntity.type === "feature") {
+          // If the season is for a Feature, fetch the Feature's dates and format the data
+          // Independent features (not in park area) should include gate info
+          formattedSeason = await formatFeatureData(
+            publishableEntity.feature,
+            season,
+            true,
+          );
+        } else if (publishableEntity.type === "parkArea") {
+          // If the season is for a Park Area, fetch the Park Area's feature dates and format the data
+          formattedSeason = await formatParkAreaData(
+            publishableEntity.parkArea,
+            season,
+          );
+        }
+
+        // If the formatting function returned null for any reason,
+        // skip publishing this Park, Feature, or Park Area and its Features
+        if (!formattedSeason) continue;
+
+        // Add the formatted data to the publishing payload
+        publishData.push(...formattedSeason.items);
+        publishedSeasons.push({ season, formattedSeason });
       }
 
-      // If the formatting function returned null for any reason,
-      // skip publishing this Park, Feature, or Park Area and its Features
-      if (!formattedSeason) continue;
+      // If there are some seasons, but they can't be published due to incomplete data
+      // (Missing ORCS codes, etc), then quit and return an error
+      if (publishData.length === 0) {
+        return "No valid publishable data could be generated for the selected seasons.";
+      }
 
-      // Add the formatted data to the publishing payload
-      publishData.push(...formattedSeason.items);
-      publishedSeasons.push({ season, formattedSeason });
-    }
+      // Split publishData into chunks of ~500KB to avoid exceeding Strapi API limits
+      const publishDataChunks = splitArray(publishData, 500 * 1024);
 
-    // If there are some seasons, but they can't be published due to incomplete data
-    // (Missing ORCS codes, etc), then quit and return an error
-    if (publishData.length === 0) {
-      console.error(
-        "No valid publishable data could be generated for the selected seasons.",
-      );
-      res.status(400).json({
-        error:
-          "No valid publishable data could be generated for the selected seasons.",
-      });
-      return;
-    }
+      // Use the first item's operating year as numericData for all chunks
+      const numericData = publishData[0].operatingYear;
 
-    // Split publishData into chunks of ~500KB to avoid exceeding Strapi API limits
-    const publishDataChunks = splitArray(publishData, 500 * 1024);
+      // The training environment shares its CMS with dev, so don't send data to Strapi
+      if (process.env.BCPARKS_ENVIRONMENT === "training") {
+        console.log(
+          "Training environment: skipping Strapi publish queue. No data was sent to Strapi.",
+        );
+      } else {
+        // Send each chunk to the Strapi API with a brief delay
+        for (const [index, chunk] of publishDataChunks.entries()) {
+          // Send chunk of publish data to Strapi API
+          await queueStrapiTask({
+            action: "doot publish",
+            numericData,
+            jsonData: chunk,
+          });
 
-    // Use the first item's operating year as numericData for all chunks
-    const numericData = publishData[0].operatingYear;
-
-    // The training environment shares its CMS with dev, so don't send data to Strapi
-    if (process.env.BCPARKS_ENVIRONMENT === "training") {
-      console.log(
-        "Training environment: skipping Strapi publish queue. No data was sent to Strapi.",
-      );
-    } else {
-      // Send each chunk to the Strapi API with a brief delay
-      for (const [index, chunk] of publishDataChunks.entries()) {
-        // Send chunk of publish data to Strapi API
-        await queueStrapiTask({
-          action: "doot publish",
-          numericData,
-          jsonData: chunk,
-        });
-
-        // Sleep if there are more chunks remaining
-        if (index < publishDataChunks.length - 1) {
-          await new Promise((resolve) => setTimeout(resolve, 100)); // 100ms
+          // Sleep if there are more chunks remaining
+          if (index < publishDataChunks.length - 1) {
+            await new Promise((resolve) => setTimeout(resolve, 100)); // 100ms
+          }
         }
       }
-    }
 
-    // Record the publish. The season status stays "approved": publish state
-    // lives in PublishingStatuses, one revision per date type and gate sent.
-    await sequelize.transaction(async (transaction) => {
+      // Record the publish. The season status stays "approved": publish state
+      // lives in PublishingStatuses, one revision per date type and gate sent.
+      // Strapi tasks are already queued, so a failure from here on rolls back
+      // only the record, as before.
+
       // Create a season change log for each published season. Publishing
       // doesn't change the season status or readyToPublish.
       const changeLogs = await SeasonChangeLog.bulkCreate(
@@ -960,7 +965,15 @@ router.post(
         userId: req.user.id,
         transaction,
       });
+
+      return null;
     });
+
+    if (error) {
+      console.error(error);
+      res.status(400).json({ error });
+      return;
+    }
 
     // Send 200 OK response with empty body
     res.send();

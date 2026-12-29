@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Op } from "sequelize";
+import { Op, Transaction } from "sequelize";
 import { PublishingStatus, Season } from "../models/index.js";
 import {
   addPublishingRevisions,
@@ -40,7 +40,7 @@ function expectSeasonsLocked(seasonIds, expectedTransaction) {
     attributes: ["id"],
     where: { id: { [Op.in]: seasonIds } },
     order: [["id", "ASC"]],
-    lock: true,
+    lock: Transaction.LOCK.NO_KEY_UPDATE,
     raw: true,
     transaction: expectedTransaction,
   });
