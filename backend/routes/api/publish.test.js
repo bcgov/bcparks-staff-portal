@@ -14,7 +14,7 @@ import { queueStrapiTask } from "../../utils/strapi/strapiTaskQueue.js";
 import {
   addPublishingRevisions,
   getPublishedSeasonIds,
-  lockSeasons,
+  lockSeasonsForPublish,
   retireUnsentKeys,
 } from "../../utils/publishingStatus.js";
 import router from "./publish.js";
@@ -62,7 +62,7 @@ vi.mock("../../utils/publishingStatus.js", () => ({
   getPublishedSeasonIds: vi.fn(),
   addPublishingRevisions: vi.fn(),
   retireUnsentKeys: vi.fn(),
-  lockSeasons: vi.fn(),
+  lockSeasonsForPublish: vi.fn(),
 }));
 
 const gateDetail = {
@@ -526,8 +526,8 @@ describe("publish state", () => {
 
     // The requested seasons are locked before checking which can be published,
     // in the transaction that records the publish
-    expect(lockSeasons).toHaveBeenCalledWith([1, 2], transaction);
-    expect(lockSeasons.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(lockSeasonsForPublish).toHaveBeenCalledWith([1, 2], transaction);
+    expect(lockSeasonsForPublish.mock.invocationCallOrder[0]).toBeLessThan(
       Season.findAll.mock.invocationCallOrder[0],
     );
     expect(Season.findAll).toHaveBeenCalledWith(

@@ -5,6 +5,7 @@ import {
   addPublishingRevisions,
   getPublishedSeasonIds,
   isSeasonPublished,
+  lockSeasonsForPublish,
   markSeasonsUnpublished,
   retireUnsentKeys,
 } from "./publishingStatus.js";
@@ -18,7 +19,13 @@ vi.mock("../models/index.js", () => ({
     update: vi.fn(),
     bulkCreate: vi.fn(async (rows) => rows),
     sequelize: {
-      transaction: vi.fn((callback) => callback(ownTransaction)),
+      // A new transaction, or a savepoint when given { transaction }.
+      // Errors are rethrown, as Sequelize does after rolling back.
+      transaction: vi.fn((optionsOrCallback, callback) =>
+        typeof optionsOrCallback === "function"
+          ? optionsOrCallback(ownTransaction)
+          : callback({ id: "savepoint" }),
+      ),
     },
   },
   Season: {
@@ -413,5 +420,103 @@ describe("retireUnsentKeys", () => {
 
     expect(count).toBe(0);
     expect(PublishingStatus.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("lockSeasonsForPublish", () => {
+  /**
+   * Returns the where, lock and skipLocked options of each Season query.
+   * @returns {Array<Object>} Options of each Season.findAll call
+   */
+  function seasonQueries() {
+    return Season.findAll.mock.calls.map(([options]) => ({
+      where: options.where,
+      lock: options.lock ?? null,
+      skipLocked: options.skipLocked ?? false,
+    }));
+  }
+
+  it("locks every season at once when none is busy", async () => {
+    Season.findAll
+      // Existing seasons
+      .mockResolvedValueOnce([{ id: 1 }, { id: 2 }])
+      // Locked without waiting
+      .mockResolvedValueOnce([{ id: 1 }, { id: 2 }]);
+
+    await lockSeasonsForPublish([2, 1, 99], transaction);
+
+    expect(seasonQueries()).toEqual([
+      {
+        where: { id: { [Op.in]: [2, 1, 99] } },
+        lock: null,
+        skipLocked: false,
+      },
+      {
+        where: { id: { [Op.in]: [1, 2] } },
+        lock: Transaction.LOCK.NO_KEY_UPDATE,
+        skipLocked: true,
+      },
+    ]);
+    // One savepoint, kept
+    expect(PublishingStatus.sequelize.transaction).toHaveBeenCalledOnce();
+    expect(PublishingStatus.sequelize.transaction).toHaveBeenCalledWith(
+      { transaction },
+      expect.any(Function),
+    );
+  });
+
+  it("releases its locks to wait for a busy season, then tries again", async () => {
+    Season.findAll
+      .mockResolvedValueOnce([{ id: 1 }, { id: 2 }])
+      // Season 2 is busy
+      .mockResolvedValueOnce([{ id: 1 }])
+      // Waited for season 2 alone
+      .mockResolvedValueOnce([{ id: 2 }])
+      .mockResolvedValueOnce([{ id: 1 }, { id: 2 }]);
+
+    await lockSeasonsForPublish([1, 2], transaction);
+
+    expect(seasonQueries().slice(1)).toEqual([
+      {
+        where: { id: { [Op.in]: [1, 2] } },
+        lock: Transaction.LOCK.NO_KEY_UPDATE,
+        skipLocked: true,
+      },
+      // Waits for the busy season, holding nothing else
+      {
+        where: { id: 2 },
+        lock: Transaction.LOCK.NO_KEY_UPDATE,
+        skipLocked: false,
+      },
+      {
+        where: { id: { [Op.in]: [1, 2] } },
+        lock: Transaction.LOCK.NO_KEY_UPDATE,
+        skipLocked: true,
+      },
+    ]);
+    // Each attempt and the wait run in their own savepoint
+    expect(PublishingStatus.sequelize.transaction).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops waiting for a season that was deleted", async () => {
+    Season.findAll
+      .mockResolvedValueOnce([{ id: 1 }, { id: 2 }])
+      .mockResolvedValueOnce([{ id: 1 }])
+      // Season 2 no longer exists
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: 1 }]);
+
+    await lockSeasonsForPublish([1, 2], transaction);
+
+    expect(Season.findAll.mock.calls[3][0].where).toEqual({
+      id: { [Op.in]: [1] },
+    });
+    expect(Season.findAll).toHaveBeenCalledTimes(4);
+  });
+
+  it("does nothing for an empty list", async () => {
+    await lockSeasonsForPublish([], transaction);
+
+    expect(Season.findAll).not.toHaveBeenCalled();
   });
 });

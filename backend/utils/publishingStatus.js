@@ -50,7 +50,7 @@ function inTransaction(transaction, callback) {
  * @param {Transaction} transaction Sequelize transaction
  * @returns {Promise<void>}
  */
-export async function lockSeasons(seasonIds, transaction) {
+async function lockSeasons(seasonIds, transaction) {
   if (!seasonIds?.length) return;
 
   await Season.findAll({
@@ -61,6 +61,125 @@ export async function lockSeasons(seasonIds, transaction) {
     raw: true,
     transaction,
   });
+}
+
+// Thrown inside a savepoint to roll it back, which releases the row locks
+// taken in it
+class ReleaseSavepoint extends Error {}
+
+/**
+ * Runs a function in a savepoint of the transaction. The savepoint is kept
+ * unless the function asks for it to be rolled back, which releases the row
+ * locks taken in it.
+ * @param {Transaction} transaction Sequelize transaction
+ * @param {Function} work Receives the savepoint transaction, and returns
+ *   { result, release }: the value to resolve with, and whether to roll back
+ * @returns {Promise<*>} The function's result
+ */
+async function inSavepoint(transaction, work) {
+  let outcome = null;
+
+  try {
+    await PublishingStatus.sequelize.transaction(
+      { transaction },
+      async (savepoint) => {
+        outcome = await work(savepoint);
+
+        if (outcome.release) throw new ReleaseSavepoint();
+      },
+    );
+  } catch (error) {
+    if (!(error instanceof ReleaseSavepoint)) throw error;
+  }
+
+  return outcome.result;
+}
+
+/**
+ * Tries to lock all the given Season rows without waiting. Keeps the locks if
+ * every season was free; otherwise releases them all.
+ * @param {Array<number>} seasonIds IDs of existing seasons
+ * @param {Transaction} transaction Sequelize transaction
+ * @returns {Promise<number|null>} The ID of a busy season, or null if all were locked
+ */
+function tryLockAllSeasons(seasonIds, transaction) {
+  return inSavepoint(transaction, async (savepoint) => {
+    const lockedRows = await Season.findAll({
+      attributes: ["id"],
+      where: { id: { [Op.in]: seasonIds } },
+      order: [["id", "ASC"]],
+      lock: Transaction.LOCK.NO_KEY_UPDATE,
+      skipLocked: true,
+      raw: true,
+      transaction: savepoint,
+    });
+    const lockedIds = new Set(lockedRows.map((season) => season.id));
+    const busyId = seasonIds.find((id) => !lockedIds.has(id)) ?? null;
+
+    return { result: busyId, release: busyId !== null };
+  });
+}
+
+/**
+ * Waits until no other transaction holds the Season row's lock, then releases
+ * it again.
+ * @param {number} seasonId Season ID
+ * @param {Transaction} transaction Sequelize transaction
+ * @returns {Promise<boolean>} False if the season no longer exists
+ */
+function waitForSeason(seasonId, transaction) {
+  return inSavepoint(transaction, async (savepoint) => {
+    const rows = await Season.findAll({
+      attributes: ["id"],
+      where: { id: seasonId },
+      lock: Transaction.LOCK.NO_KEY_UPDATE,
+      raw: true,
+      transaction: savepoint,
+    });
+
+    return { result: rows.length > 0, release: true };
+  });
+}
+
+/**
+ * Locks the given Season rows for a publish without ever waiting for a lock
+ * while holding another, so a publish can't deadlock with a writer that locks
+ * the same seasons in a different order (e.g. a save that locks its season,
+ * then the derived winter seasons it propagates to). It locks every season
+ * that's free at once; if any is busy, it releases them all, waits for that
+ * one season's writer to finish, and tries again.
+ * Call it before the transaction takes any other row locks.
+ * @param {Array<number>} seasonIds Season IDs
+ * @param {Transaction} transaction Sequelize transaction
+ * @returns {Promise<void>}
+ */
+export async function lockSeasonsForPublish(seasonIds, transaction) {
+  if (!seasonIds?.length) return;
+
+  // Seasons that don't exist can't be locked, so they aren't waited for
+  const existingRows = await Season.findAll({
+    attributes: ["id"],
+    where: { id: { [Op.in]: seasonIds } },
+    order: [["id", "ASC"]],
+    raw: true,
+    transaction,
+  });
+  let pendingIds = existingRows.map((season) => season.id);
+  let busyId = await tryLockAllSeasons(pendingIds, transaction);
+
+  while (busyId !== null) {
+    // Wait for the busy season's writer, holding no other lock. A season
+    // deleted meanwhile is no longer waited for.
+    const stillExists = await waitForSeason(busyId, transaction);
+
+    if (!stillExists) {
+      const deletedId = busyId;
+
+      pendingIds = pendingIds.filter((id) => id !== deletedId);
+    }
+
+    busyId = await tryLockAllSeasons(pendingIds, transaction);
+  }
 }
 
 /**
