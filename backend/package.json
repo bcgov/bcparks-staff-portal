@@ -20,7 +20,7 @@
   "author": "",
   "license": "ISC",
   "devDependencies": {
-    "@babel/core": "^7.29.20",
+    "@babel/core": "^7.29.21",
     "@babel/eslint-parser": "^7.29.20",
     "@babel/preset-react": "^7.29.17",
     "@vitest/coverage-v8": "^5.1.2",
@@ -40,7 +40,7 @@
     "@dotenvx/dotenvx": "^1.75.1",
     "@fast-csv/format": "^5.1.2",
     "adminjs": "^7.8.17",
-    "axios": "^1.22.0",
+    "axios": "^1.23.0",
     "compression": "^1.8.2",
     "connect-pg-simple": "^10.0.0",
     "cors": "^2.8.6",
@@ -63,7 +63,7 @@
     "sequelize": "^6.37.8",
     "sequelize-cli": "^6.6.5",
     "tslib": "^2.9.1",
-    "write-excel-file": "^4.1.18"
+    "write-excel-file": "^4.1.23"
   },
   "engines": {
     "node": "24.x"
