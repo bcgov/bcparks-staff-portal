@@ -1,5 +1,7 @@
 import { Op, Sequelize } from "sequelize";
 import { SeasonChangeLog } from "../models/index.js";
+import * as APPROVAL_TEAM from "../constants/approvalTeam.js";
+import * as DATE_TYPE from "../constants/dateType.js";
 import * as STATUS from "../constants/seasonStatus.js";
 import * as SEASON_TYPE from "../constants/seasonType.js";
 import getCurrentSeasonIds from "./getCurrentSeasonIds.js";
@@ -134,63 +136,111 @@ export function isFeatureWinterSeason(season) {
 }
 
 /**
- * Returns whether Information Services team approval is required for a season.
- * @param {Object} params Inputs used to determine the requirement
+ * Returns the team that owns a date type and approves it before it can be published.
+ * Tier 1, Tier 2 and Park-level Winter fee dates are always RS. Park gate open dates are always IS.
+ * Facility available, Reservation and Backcountry registration dates are RS when the
+ * Feature that owns them is in the reservation system, otherwise IS.
+ * @param {Object} params Inputs used to determine the owner
+ * @param {number} params.dateTypeNumber Date type number from constants/dateType.js
  * @param {Season} params.season Season with park/parkArea/feature associations
- * @param {Object|null} params.gateDetail Current gate detail
- * @param {boolean} params.hadGate Whether current or historical data shows that a gate existed
- * @returns {boolean} True when IS team approval is required
+ * @param {Object|null} [params.dateable] Park or Feature that owns the date range.
+ * Defaults to the season's Feature. ParkArea seasons must pass the Feature, because
+ * Features in the same area can have different owners.
+ * @returns {string|null} APPROVAL_TEAM value, or null when no team approves the date type
  */
-export function seasonRequiresInformationSvcApproval({
-  season,
-  gateDetail,
-  hadGate = false,
-}) {
-  // Winter fee seasons never require Information Services team approval.
-  // Even if the park has a gate, the gate information is only checked on regular seasons.
-  if (isWinterSeason(season)) {
-    return false;
+export function getDateTypeOwner({ dateTypeNumber, season, dateable = null }) {
+  switch (dateTypeNumber) {
+    case DATE_TYPE.TIER_1:
+    case DATE_TYPE.TIER_2:
+      return APPROVAL_TEAM.RESERVATION_SERVICES;
+
+    // IS owns Park gate open dates even when they share a form with Tier dates
+    case DATE_TYPE.PARK_GATE_OPEN:
+      return APPROVAL_TEAM.INFORMATION_SERVICES;
+
+    // Area and Feature Winter fee dates are calculated from the Park's Winter fee dates
+    // and the Feature's approved Facility available dates, so neither team approves them.
+    case DATE_TYPE.WINTER_FEE:
+      return season?.park ? APPROVAL_TEAM.RESERVATION_SERVICES : null;
+
+    // A null inReservationSystem flag counts as false
+    case DATE_TYPE.OPERATION:
+    case DATE_TYPE.RESERVATION:
+    case DATE_TYPE.BACKCOUNTRY_REGISTRATION:
+      return (dateable ?? season?.feature)?.inReservationSystem === true
+        ? APPROVAL_TEAM.RESERVATION_SERVICES
+        : APPROVAL_TEAM.INFORMATION_SERVICES;
+
+    // First come, first served and Full services and fees aren't collected in DOOT
+    default:
+      return null;
   }
-
-  const { anyNotInReservationSystem } = getSeasonReservationCoverage(season);
-
-  // IS team approval is required if inReservationSystem is false for any dates
-  if (anyNotInReservationSystem) return true;
-
-  // IS team approval is required when gate information currently exists,
-  // or ever existed for this season form.
-  if (gateDetail?.hasGate === true || hadGate) return true;
-
-  return false;
 }
 
 /**
- * Returns whether Reservation Services team approval is required for a season.
- * @param {Object} params Inputs used to determine the requirement
- * @param {Season} params.season Season with park/parkArea/feature associations
- * @returns {boolean} True when RS team approval is required
+ * Returns the date types that decide a season form's approvers, with the
+ * Park or Feature that owns each one.
+ * Reservation and Backcountry registration dates are left out because they always
+ * have the same owner as the Facility available dates of the same Feature.
+ * @param {Season} season Season with park/parkArea/feature associations
+ * @param {boolean} hasGateInfo Whether gate information exists now or existed before
+ * @returns {Array<{dateTypeNumber: number, dateable: Object}>} Date types and their dateables
  */
-export function seasonRequiresReservationSvcApproval({ season }) {
-  // Feature/Area Winter fee seasons are system-derived and do not require team-approval workflow.
-  if (isFeatureWinterSeason(season)) {
-    return false;
+function getSeasonOwnedDateTypes(season, hasGateInfo) {
+  if (season.park) {
+    if (isWinterSeason(season)) {
+      return [{ dateTypeNumber: DATE_TYPE.WINTER_FEE, dateable: season.park }];
+    }
+
+    const dateTypes = [];
+
+    if (season.park.hasTier1Dates === true) {
+      dateTypes.push({
+        dateTypeNumber: DATE_TYPE.TIER_1,
+        dateable: season.park,
+      });
+    }
+    if (season.park.hasTier2Dates === true) {
+      dateTypes.push({
+        dateTypeNumber: DATE_TYPE.TIER_2,
+        dateable: season.park,
+      });
+    }
+    // Park gate open dates are only collected when the Park has a gate
+    if (hasGateInfo) {
+      dateTypes.push({
+        dateTypeNumber: DATE_TYPE.PARK_GATE_OPEN,
+        dateable: season.park,
+      });
+    }
+
+    return dateTypes;
   }
 
-  const { anyInReservationSystem } = getSeasonReservationCoverage(season);
+  // Area and Feature Winter fee seasons only have calculated Winter fee dates
+  if (isWinterSeason(season)) return [];
 
-  // RS team approval is required if inReservationSystem is true for any dates
-  if (anyInReservationSystem) return true;
-
-  // RS team approval is required for Park-level Winter fee seasons
-  if (season.park && isWinterSeason(season)) {
-    return true;
+  if (season.feature) {
+    return [{ dateTypeNumber: DATE_TYPE.OPERATION, dateable: season.feature }];
   }
 
-  return false;
+  if (season.parkArea) {
+    // Each Feature's dates go to the team that owns them. The ParkArea's own
+    // inReservationSystem flag isn't used for ownership.
+    return (season.parkArea.features || []).map((feature) => ({
+      dateTypeNumber: DATE_TYPE.OPERATION,
+      dateable: feature,
+    }));
+  }
+
+  return [];
 }
 
 /**
  * Calculates all team approval requirements from data supplied by the caller.
+ * A season needs approval from every team that owns one of its date types.
+ * Gate open hours also need Information Services approval on regular seasons,
+ * and a ParkArea's own inReservationSystem flag adds the matching team.
  * @param {Object} params Inputs used to determine approval requirements
  * @param {Season} params.season Season with park/parkArea/feature associations
  * @param {Object|null} params.gateDetail Current gate detail
@@ -211,14 +261,37 @@ export function getSeasonApprovalRequirements({
     };
   }
 
-  const requiresReservationSvcApproval = seasonRequiresReservationSvcApproval({
-    season,
-  });
-  const requiresInformationSvcApproval = seasonRequiresInformationSvcApproval({
-    season,
-    gateDetail,
-    hadGate,
-  });
+  // Gate information is only checked on regular seasons. It needs IS review when
+  // a gate exists now, or ever existed for this season form.
+  const hasGateInfo =
+    !isWinterSeason(season) && (gateDetail?.hasGate === true || hadGate);
+
+  const owners = new Set(
+    getSeasonOwnedDateTypes(season, hasGateInfo).map(
+      ({ dateTypeNumber, dateable }) =>
+        getDateTypeOwner({ dateTypeNumber, season, dateable }),
+    ),
+  );
+
+  // Gate open hours are gate details, not a date type, and IS always reviews them
+  if (hasGateInfo) owners.add(APPROVAL_TEAM.INFORMATION_SERVICES);
+
+  // The ParkArea's own inReservationSystem flag doesn't own any date type, but it
+  // still adds a required reviewer, so Area forms keep their existing approvers.
+  if (season.parkArea) {
+    owners.add(
+      season.parkArea.inReservationSystem === true
+        ? APPROVAL_TEAM.RESERVATION_SERVICES
+        : APPROVAL_TEAM.INFORMATION_SERVICES,
+    );
+  }
+
+  const requiresInformationSvcApproval = owners.has(
+    APPROVAL_TEAM.INFORMATION_SERVICES,
+  );
+  const requiresReservationSvcApproval = owners.has(
+    APPROVAL_TEAM.RESERVATION_SERVICES,
+  );
 
   // After the Area/Feature Winter fee exemption, every form needs a reviewer.
   // This most often covers a gate-only form where hasGate has always been false
@@ -235,6 +308,41 @@ export function getSeasonApprovalRequirements({
     requiresInformationSvcApproval,
     requiresReservationSvcApproval,
   };
+}
+
+/**
+ * Returns whether a date type can be published, meaning the team that owns it
+ * has approved the season.
+ * @param {Object} params Inputs used to determine whether the date type is publishable
+ * @param {number} params.dateTypeNumber Date type number from constants/dateType.js
+ * @param {Season} params.season Season with status, team approval flags and park/parkArea/feature associations
+ * @param {Object|null} [params.dateable] Park or Feature that owns the date range. Defaults to the season's Feature
+ * @returns {boolean} True when the owning team has approved the season
+ */
+export function isDateTypePublishable({
+  dateTypeNumber,
+  season,
+  dateable = null,
+}) {
+  const owner = getDateTypeOwner({ dateTypeNumber, season, dateable });
+
+  if (owner === APPROVAL_TEAM.INFORMATION_SERVICES) {
+    return season.informationSvcApproved === true;
+  }
+
+  if (owner === APPROVAL_TEAM.RESERVATION_SERVICES) {
+    return season.reservationSvcApproved === true;
+  }
+
+  // No team approves calculated Area and Feature Winter fee dates. Their season
+  // copies its status from the Park's Winter season, so use the status instead.
+  if (dateTypeNumber === DATE_TYPE.WINTER_FEE) {
+    return (
+      season.status === STATUS.APPROVED || season.status === STATUS.PUBLISHED
+    );
+  }
+
+  return false;
 }
 
 /**
