@@ -419,11 +419,13 @@ function formatDate(date) {
  * Fetches date ranges for an entity and season, and formats them for publishing.
  * @param {Object} entity The entity object (e.g., Park, Feature)
  * @param {Season} season The season object
+ * @param {Transaction} [transaction] Sequelize transaction for the queries,
+ *   so a publish reads with the connection that holds its season locks
  * @returns {Promise<{dateRanges: Array, publishedDateTypes: Array}>} The formatted
  *   DateRange objects (may be empty, e.g. hasGate=false with no tiers), and the
  *   same ranges grouped into one publish state entry per date type
  */
-async function formatDateRanges(entity, season) {
+async function formatDateRanges(entity, season, transaction = null) {
   // Fetch all date ranges for this season
   const dateRangesRows = await DateRange.findAll({
     attributes: ["id", "startDate", "endDate", "dateTypeId"],
@@ -440,6 +442,8 @@ async function formatDateRanges(entity, season) {
         attributes: ["id", "dateTypeNumber"],
       },
     ],
+
+    transaction,
   });
 
   // No date ranges is a valid state (e.g. a park with hasGate=false and
@@ -456,6 +460,7 @@ async function formatDateRanges(entity, season) {
       publishableId: season.publishableId,
     },
     raw: true,
+    transaction,
   });
 
   // Create a map to look up dateRangeAnnual by dateTypeId
@@ -557,9 +562,11 @@ function shouldPublishGateInfo(season) {
  * Fetches and formats Park-level data for publishing.
  * @param {Park} park The Park object for the season
  * @param {Season} season The season object
+ * @param {Transaction} [transaction] Sequelize transaction for the queries,
+ *   so a publish reads with the connection that holds its season locks
  * @returns {Promise<FormattedSeason|null>} Formatted park data for publishing, or null to skip publishing
  */
-async function formatParkData(park, season) {
+async function formatParkData(park, season, transaction = null) {
   // Return null to skip publishing if the ORCS code is missing
   // We can't connect to anything in Strapi without this key
   if (!park.orcs) return null;
@@ -568,6 +575,7 @@ async function formatParkData(park, season) {
     const { dateRanges, publishedDateTypes } = await formatDateRanges(
       park,
       season,
+      transaction,
     );
 
     // Return formatted Park data
@@ -600,9 +608,16 @@ async function formatParkData(park, season) {
  * @param {Season} season The season object
  * @param {boolean} includeGateInfo Whether to include gate info (default: false).
  *   Ignored for winter fee seasons, which never include gate info.
+ * @param {Transaction} [transaction] Sequelize transaction for the queries,
+ *   so a publish reads with the connection that holds its season locks
  * @returns {Promise<FormattedSeason|null>} Formatted feature data for publishing, or null to skip publishing
  */
-async function formatFeatureData(feature, season, includeGateInfo = false) {
+async function formatFeatureData(
+  feature,
+  season,
+  includeGateInfo = false,
+  transaction = null,
+) {
   // Return null to skip publishing if the ORCS Feature Number is missing
   // We can't connect to anything in Strapi without this key
   if (!feature.orcsFeatureNumber) return null;
@@ -611,6 +626,7 @@ async function formatFeatureData(feature, season, includeGateInfo = false) {
     const { dateRanges, publishedDateTypes } = await formatDateRanges(
       feature,
       season,
+      transaction,
     );
 
     // Return formatted Feature data
@@ -641,9 +657,11 @@ async function formatFeatureData(feature, season, includeGateInfo = false) {
  * Formats ParkArea data for publishing, including all Features within the ParkArea.
  * @param {ParkArea} parkArea The ParkArea object
  * @param {Season} season The season object
+ * @param {Transaction} [transaction] Sequelize transaction for the queries,
+ *   so a publish reads with the connection that holds its season locks
  * @returns {Promise<FormattedSeason|null>} Formatted data for the Area and its Features, or null to skip publishing
  */
-async function formatParkAreaData(parkArea, season) {
+async function formatParkAreaData(parkArea, season, transaction = null) {
   // Return null to skip publishing if the ORCS Area Number is missing
   // We can't connect to anything in Strapi without this key
   if (!parkArea.orcsAreaNumber) return null;
@@ -669,6 +687,7 @@ async function formatParkAreaData(parkArea, season) {
         ? { hasWinterFeeDates: true }
         : {}),
     },
+    transaction,
   });
 
   // Fetch and format data for each applicable Feature in the ParkArea
@@ -677,7 +696,12 @@ async function formatParkAreaData(parkArea, season) {
 
   for (const feature of features) {
     // Features in park areas should not have gate info
-    const featureData = await formatFeatureData(feature, season);
+    const featureData = await formatFeatureData(
+      feature,
+      season,
+      false,
+      transaction,
+    );
 
     // If the formatting function returned null for any reason,
     // return null to skip publishing this entire Area and its Features
@@ -852,6 +876,7 @@ router.post(
           formattedSeason = await formatParkData(
             publishableEntity.park,
             season,
+            transaction,
           );
         } else if (publishableEntity.type === "feature") {
           // If the season is for a Feature, fetch the Feature's dates and format the data
@@ -860,12 +885,14 @@ router.post(
             publishableEntity.feature,
             season,
             true,
+            transaction,
           );
         } else if (publishableEntity.type === "parkArea") {
           // If the season is for a Park Area, fetch the Park Area's feature dates and format the data
           formattedSeason = await formatParkAreaData(
             publishableEntity.parkArea,
             season,
+            transaction,
           );
         }
 

@@ -422,10 +422,21 @@ describe("publish state", () => {
     expect(retireUnsentKeys.mock.invocationCallOrder[0]).toBeLessThan(
       addPublishingRevisions.mock.invocationCallOrder[0],
     );
+    // The payload is read with the connection that holds the season locks
+    expect(DateRange.findAll).toHaveBeenCalledWith(
+      expect.objectContaining({ transaction }),
+    );
+    expect(DateRangeAnnual.findAll).toHaveBeenCalledWith(
+      expect.objectContaining({ transaction }),
+    );
     expect(res.send).toHaveBeenCalledOnce();
   });
 
   it("records a Park Area's Feature date types and the Area's gate hours", async () => {
+    const getFeatures = vi
+      .fn()
+      .mockResolvedValue([{ orcsFeatureNumber: "123-2", dateableId: 31 }]);
+
     DateRange.findAll.mockImplementation(async ({ where }) =>
       where.dateableId === 31
         ? [dateRangeRow(7, 6, 6, "2026-05-01", "2026-09-30")]
@@ -441,17 +452,17 @@ describe("publish state", () => {
           orcsAreaNumber: "123-1",
           dateableId: 30,
           gateDetails: null,
-          getFeatures: vi
-            .fn()
-            .mockResolvedValue([
-              { orcsFeatureNumber: "123-2", dateableId: 31 },
-            ]),
+          getFeatures,
         },
       },
     ]);
     const res = { send: vi.fn() };
 
     await publishHandler({ body: { seasonIds: [4] }, user: { id: 2 } }, res);
+
+    expect(getFeatures).toHaveBeenCalledWith(
+      expect.objectContaining({ transaction }),
+    );
 
     expect(addPublishingRevisions).toHaveBeenCalledWith(
       [
