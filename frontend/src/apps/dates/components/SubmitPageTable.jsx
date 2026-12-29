@@ -318,6 +318,7 @@ function StatusTableRow({
               <div className="d-inline-block me-2">
                 <StatusBadge
                   status={season.status}
+                  published={Boolean(season.isPublished)}
                   informationSvcApproved={informationSvcApproved}
                   reservationSvcApproved={reservationSvcApproved}
                 />

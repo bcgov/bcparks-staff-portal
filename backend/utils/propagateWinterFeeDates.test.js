@@ -3,6 +3,7 @@ import { Op } from "sequelize";
 
 import { DateRange, Feature, Season } from "../models/index.js";
 import hasApprovedOperationSeasonForFeature from "./hasApprovedOperationSeasonForFeature.js";
+import { markSeasonsUnpublished } from "./publishingStatus.js";
 import propagateWinterFeeDates, {
   clearWinterFeeDatesForUnflaggedParks,
   getRangesSignature,
@@ -129,6 +130,11 @@ vi.mock("../models/index.js", () => ({
 
 vi.mock("./hasApprovedOperationSeasonForFeature.js", () => ({
   default: vi.fn(),
+}));
+
+vi.mock("./publishingStatus.js", () => ({
+  SYSTEM_USER_ID: 0,
+  markSeasonsUnpublished: vi.fn(),
 }));
 
 // DateType IDs come from DateType.findOne mock: id === dateTypeNumber
@@ -414,6 +420,10 @@ describe("propagateWinterFeeDates", () => {
 
     expect(featureSeason.status).toBe("published");
     expect(featureSeason.save).not.toHaveBeenCalled();
+    expect(markSeasonsUnpublished).not.toHaveBeenCalledWith(
+      [600],
+      expect.anything(),
+    );
   });
 
   it("doesn't recreate derived dates for a Park with winter fee dates disabled", async () => {
@@ -467,6 +477,7 @@ describe("propagateWinterFeeDates", () => {
       }
     });
     DateRange.bulkCreate.mockClear();
+    markSeasonsUnpublished.mockClear();
 
     await propagateWinterFeeDates(500);
 
@@ -476,6 +487,8 @@ describe("propagateWinterFeeDates", () => {
     expect(db.seasons.find((season) => season.id === 600).status).toBe(
       "published",
     );
+    // Published derived seasons stay published
+    expect(markSeasonsUnpublished).not.toHaveBeenCalled();
   });
 
   it("syncs derived season state when the dates change", async () => {
@@ -485,6 +498,11 @@ describe("propagateWinterFeeDates", () => {
 
     expect(featureSeason.status).toBe("approved");
     expect(featureSeason.save).toHaveBeenCalled();
+    // The changed derived season has to be published again
+    expect(markSeasonsUnpublished).toHaveBeenCalledWith([600], {
+      userId: 0,
+      transaction: null,
+    });
   });
 
   it("syncs readyToPublish when it changes but the dates don't", async () => {

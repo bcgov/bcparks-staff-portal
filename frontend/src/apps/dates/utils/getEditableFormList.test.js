@@ -23,7 +23,12 @@ function createPark(id = 1) {
     hasWinterFeeDates: true,
     currentSeason: {
       regular: { id: id * 10, status: STATUS.APPROVED.value },
-      winter: { id: id * 10 + 1, status: STATUS.PUBLISHED.value },
+      // Published seasons keep the "approved" status
+      winter: {
+        id: id * 10 + 1,
+        status: STATUS.APPROVED.value,
+        isPublished: true,
+      },
     },
     parkAreas: [],
     features: [],
@@ -65,6 +70,21 @@ describe("getEditableFormList result counts", () => {
     const forms = getEditableFormList([createPark()], sortOrder);
 
     expect(forms.map(({ seasonId }) => seasonId)).toEqual([10, 11]);
+  });
+
+  it("includes each season's publish state", () => {
+    const forms = getEditableFormList([createPark()], sortOrder);
+
+    expect(
+      forms.map(({ seasonId, status, isPublished }) => ({
+        seasonId,
+        status,
+        isPublished,
+      })),
+    ).toEqual([
+      { seasonId: 10, status: STATUS.APPROVED.value, isPublished: false },
+      { seasonId: 11, status: STATUS.APPROVED.value, isPublished: true },
+    ]);
   });
 
   it.each([
@@ -241,6 +261,7 @@ describe("findNextForm", () => {
       seasonId,
       level: "feature",
       status,
+      isPublished: false,
       informationSvcApproved: false,
       reservationSvcApproved: false,
       ...approvals,
@@ -250,7 +271,7 @@ describe("findNextForm", () => {
   const formList = [
     form(1, STATUS.REQUESTED.value),
     form(2, STATUS.APPROVED.value),
-    form(3, STATUS.PUBLISHED.value),
+    form(3, STATUS.APPROVED.value, { isPublished: true }),
     form(4, STATUS.PENDING_REVIEW.value),
   ];
 

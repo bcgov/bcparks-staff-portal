@@ -18,6 +18,10 @@ import {
   fetchHasGateHistory,
 } from "../../utils/seasonApprovalHelpers.js";
 import { sendSeasonNotifications } from "../../utils/email/seasonNotifications.js";
+import {
+  isSeasonPublished,
+  lockPublishingState,
+} from "../../utils/publishingStatus.js";
 
 import {
   Park,
@@ -192,6 +196,8 @@ router.get(
       lastUpdated,
       requiresInformationSvcApproval,
       requiresReservationSvcApproval,
+      // Published, and not edited since (the season status stays "approved")
+      isPublished: await isSeasonPublished(seasonModel.id),
     };
 
     // Combine current and previous Park-level winter fee dates
@@ -360,6 +366,8 @@ router.get(
       lastUpdated,
       requiresInformationSvcApproval,
       requiresReservationSvcApproval,
+      // Published, and not edited since (the season status stays "approved")
+      isPublished: await isSeasonPublished(seasonModel.id),
     };
 
     // Combine current and previous Park-level winter fee dates
@@ -545,6 +553,8 @@ router.get(
       lastUpdated,
       requiresInformationSvcApproval,
       requiresReservationSvcApproval,
+      // Published, and not edited since (the season status stays "approved")
+      isPublished: await isSeasonPublished(seasonModel.id),
     };
 
     // Add datesCanSpan2Years flag at the season level.
@@ -738,6 +748,10 @@ router.post(
     }));
 
     try {
+      // Saving can change publish state, so take the publish state lock
+      // (shared) before any row locks, to wait for an in-progress publish
+      await lockPublishingState(transaction);
+
       // Check if the season exists
       const season = await Season.findByPk(seasonId, {
         transaction,

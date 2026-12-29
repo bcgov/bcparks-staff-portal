@@ -10,6 +10,7 @@ import createWinterSeasons from "../tasks/create-winter-seasons/create-winter-se
 import createGateDetails from "../tasks/create-gate-details/create-gate-details.js";
 import recalculateWinterFeeDates from "../tasks/recalculate-winter-fee-dates/recalculate-winter-fee-dates.js";
 import { queueEmailReminders } from "../tasks/queue-email-reminders/queue-email-reminders.js";
+import { lockPublishingState } from "../utils/publishingStatus.js";
 
 /**
  * Runs the scheduled data-maintenance jobs in a single transaction.
@@ -23,6 +24,10 @@ async function runAllJobs() {
 
   try {
     transaction = await createTransactionWithRetry();
+
+    // Winter fee recalculation can change publish state, so take the publish
+    // state lock (shared) before any row locks. A publish waits for this run.
+    await lockPublishingState(transaction);
 
     // Import data from Strapi.
     await syncStrapiData(transaction);

@@ -27,6 +27,7 @@ import * as DATE_TYPE from "../../constants/dateType.js";
 import * as SEASON_TYPE from "../../constants/seasonType.js";
 import resolveSeasonCreationStatus from "../../utils/resolveSeasonCreationStatus.js";
 import propagateWinterFeeDates from "../../utils/propagateWinterFeeDates.js";
+import { lockPublishingState } from "../../utils/publishingStatus.js";
 import {
   createPublishableId,
   createDateableId,
@@ -477,6 +478,8 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
 
     for (const seasonId of parkWinterSeasonIds) {
       await Season.sequelize.transaction(async (propagationTransaction) => {
+        // Propagation can change publish state: take its lock before row locks
+        await lockPublishingState(propagationTransaction);
         await propagateWinterFeeDates(seasonId, propagationTransaction);
       });
     }

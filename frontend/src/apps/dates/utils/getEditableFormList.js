@@ -6,7 +6,7 @@ import * as STATUS from "@/constants/seasonStatus";
  * Used to find the "next" form when continuing to the next form after submitting.
  * @param {Array<Object>} tableData Filtered park data, formatted for the Submit page table
  * @param {Array<Object>} sortOrder Park area type / feature type grouping order (from getTableSortOrder)
- * @returns {Array<{seasonId: number, level: string, status: string, informationSvcApproved: boolean, reservationSvcApproved: boolean, parkId: number}>} Ordered list of editable forms
+ * @returns {Array<{seasonId: number, level: string, status: string, isPublished: boolean, informationSvcApproved: boolean, reservationSvcApproved: boolean, parkId: number}>} Ordered list of editable forms
  */
 export default function getEditableFormList(tableData = [], sortOrder = []) {
   // The table doesn't render any rows until the sort order is loaded
@@ -22,6 +22,7 @@ export default function getEditableFormList(tableData = [], sortOrder = []) {
       seasonId: season.id,
       level,
       status: season.status,
+      isPublished: Boolean(season.isPublished),
       informationSvcApproved: Boolean(season.informationSvcApproved),
       reservationSvcApproved: Boolean(season.reservationSvcApproved),
       parkId: park.id,
@@ -97,14 +98,12 @@ function isApprovedByUserTeams(
 
 /**
  * Checks if a form is already approved or published, so it doesn't need any action.
+ * Published seasons keep the "approved" status; isPublished comes from their publish state.
  * @param {Object} form Form from getEditableFormList
  * @returns {boolean} True if the form is approved or published
  */
 function isApprovedOrPublished(form) {
-  return (
-    form.status === STATUS.APPROVED.value ||
-    form.status === STATUS.PUBLISHED.value
-  );
+  return form.status === STATUS.APPROVED.value || form.isPublished;
 }
 
 /**

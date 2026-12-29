@@ -43,15 +43,30 @@ const DOOT_STATUS_MAP = new Map([
 
 const STATUS_CONFIG_MAP = new Map([...DOOT_STATUS_MAP, ...ACT_STATUS_MAP]);
 
+/**
+ * Pill badge for a DOOT season status or an ACT advisory status.
+ * @param {Object} props Component props
+ * @param {string} [props.status] Status value
+ * @param {string|null} [props.label] Label to show instead of the status's display text
+ * @param {boolean} [props.published=false] DOOT only: the season is published (its publish
+ *   state, since the season status stays "approved"). Shows the "Published" badge.
+ * @param {boolean} [props.approver=false] Whether the user is an approver
+ * @param {boolean} [props.informationSvcApproved] DOOT: IS team approval, for the RS/IS icons
+ * @param {boolean} [props.reservationSvcApproved] DOOT: RS team approval, for the RS/IS icons
+ * @param {string} [props.className] Extra CSS classes
+ * @returns {JSX.Element|null} The badge, or null if there's no status
+ */
 export default function StatusBadge({
-  status,
+  status: statusProp,
   label = null,
+  published = false,
   approver = false,
   informationSvcApproved,
   reservationSvcApproved,
   className = "",
 }) {
   const tooltipId = useId();
+  const status = published ? STATUS.PUBLISHED.value : statusProp;
   let colorClass = "text-bg-dark";
   let badgeLabel = label ?? status;
 
@@ -143,6 +158,7 @@ export default function StatusBadge({
 StatusBadge.propTypes = {
   status: PropTypes.string,
   label: PropTypes.string,
+  published: PropTypes.bool,
   approver: PropTypes.bool,
   informationSvcApproved: PropTypes.bool,
   reservationSvcApproved: PropTypes.bool,

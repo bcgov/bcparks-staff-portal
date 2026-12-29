@@ -1,8 +1,21 @@
 import * as DATE_TYPES from "@/apps/dates/constants/dateType.js";
 import * as STATUS from "@/constants/seasonStatus.js";
 
+/**
+ * Returns whether a season matches any of the selected status filters.
+ * Published seasons keep the "approved" status, so they match by the status
+ * their badge shows: "published" instead of "approved".
+ * @param {Object} season Season object, with status and isPublished
+ * @param {Array<string>} statusFilters Selected status filter values
+ * @returns {boolean} True if the season matches a selected filter
+ */
 function matchesStatusFilters(season, statusFilters) {
   if (!season || !statusFilters.length) return false;
+
+  // Match StatusBadge, which shows published seasons as "Published"
+  const displayedStatus = season.isPublished
+    ? STATUS.PUBLISHED.value
+    : season.status;
 
   const isPendingReviewFilterSelected = statusFilters.includes(
     STATUS.PENDING_REVIEW.value,
@@ -21,12 +34,12 @@ function matchesStatusFilters(season, statusFilters) {
       status !== STATUS.RS_REVIEW_FILTER.value,
   );
 
-  if (basicStatuses.includes(season.status)) {
+  if (basicStatuses.includes(displayedStatus)) {
     return true;
   }
 
   // Child filters only apply to seasons in pending review status.
-  if (season.status !== STATUS.PENDING_REVIEW.value) {
+  if (displayedStatus !== STATUS.PENDING_REVIEW.value) {
     return false;
   }
 

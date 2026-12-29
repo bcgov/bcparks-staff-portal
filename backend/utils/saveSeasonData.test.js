@@ -8,6 +8,7 @@ import {
 } from "../models/index.js";
 import { saveSeasonData } from "./saveSeasonData.js";
 import { getGateDetail } from "./seasonDataHelpers.js";
+import { markSeasonsUnpublished } from "./publishingStatus.js";
 
 vi.mock("../models/index.js", () => ({
   Season: { findByPk: vi.fn() },
@@ -22,6 +23,10 @@ vi.mock("../models/index.js", () => ({
   FeatureType: {},
   Park: {},
   User: {},
+}));
+
+vi.mock("./publishingStatus.js", () => ({
+  markSeasonsUnpublished: vi.fn(),
 }));
 
 const oldGateDetail = {
@@ -242,5 +247,17 @@ describe("saveSeasonData gate snapshots", () => {
       }),
       { transaction: params.transaction },
     );
+  });
+});
+
+describe("saveSeasonData publish state", () => {
+  it("marks the season's published dates as edited, linked to the save's change log", async () => {
+    await saveSeasonData(params);
+
+    expect(markSeasonsUnpublished).toHaveBeenCalledWith([1], {
+      userId: 2,
+      seasonChangeLogId: 3,
+      transaction: params.transaction,
+    });
   });
 });

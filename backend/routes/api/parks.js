@@ -26,7 +26,9 @@ import {
   fetchSeasonIdsWithGateHistory,
 } from "../../utils/seasonApprovalHelpers.js";
 import getCurrentSeasonIds from "../../utils/getCurrentSeasonIds.js";
+import { getPublishedSeasonIds } from "../../utils/publishingStatus.js";
 import * as DATE_TYPE from "../../constants/dateType.js";
+import * as STATUS from "../../constants/seasonStatus.js";
 import * as SEASON_TYPE from "../../constants/seasonType.js";
 import * as USER_ROLES from "../../constants/userRoles.js";
 
@@ -77,7 +79,9 @@ function fetchFeatures(where, order) {
  * Fetches Seasons with their DateRanges and DateTypes as plain objects, grouped by publishableId.
  * @param {Array<number>} publishableIds Publishable IDs to fetch Seasons for
  * @param {number} minYear Minimum operating year to filter seasons by (inclusive)
- * @param {string|null} seasonStatus Optional status filter (e.g., 'published')
+ * @param {string|null} seasonStatus Optional status filter (e.g., 'published').
+ *   Published seasons keep the "approved" status, so "published" and "approved"
+ *   are told apart by their publish state.
  * @returns {Promise<Object<number, Array<Object>>>} publishableId -> Seasons, each with dateRanges
  */
 async function fetchSeasonsByPublishableId(
@@ -87,8 +91,12 @@ async function fetchSeasonsByPublishableId(
 ) {
   if (publishableIds.length === 0) return {};
 
+  // Published seasons are stored as "approved"
+  const queryStatus =
+    seasonStatus === STATUS.PUBLISHED ? STATUS.APPROVED : seasonStatus;
+
   // DateTypes are a small lookup table, joined to DateRanges in JS below
-  const [seasons, dateTypes] = await Promise.all([
+  const [statusSeasons, dateTypes] = await Promise.all([
     Season.findAll({
       attributes: [
         "id",
@@ -106,7 +114,7 @@ async function fetchSeasonsByPublishableId(
         operatingYear: {
           [Op.gte]: minYear,
         },
-        ...(seasonStatus ? { status: seasonStatus } : {}),
+        ...(queryStatus ? { status: queryStatus } : {}),
       },
       // Stable order for the response
       order: [["id", "ASC"]],
@@ -117,6 +125,23 @@ async function fetchSeasonsByPublishableId(
       raw: true,
     }),
   ]);
+
+  const publishedSeasonIds = await getPublishedSeasonIds(
+    statusSeasons.map((season) => season.id),
+  );
+
+  // Match each status filter to the status the frontend shows
+  let seasons = statusSeasons;
+
+  if (seasonStatus === STATUS.PUBLISHED) {
+    seasons = statusSeasons.filter((season) =>
+      publishedSeasonIds.has(season.id),
+    );
+  } else if (seasonStatus === STATUS.APPROVED) {
+    seasons = statusSeasons.filter(
+      (season) => !publishedSeasonIds.has(season.id),
+    );
+  }
 
   // All DateRanges for these Seasons, including ranges for each Season's Features
   // (callers filter them by dateableId)
@@ -145,6 +170,8 @@ async function fetchSeasonsByPublishableId(
   return _.groupBy(
     seasons.map((season) => ({
       ...season,
+      // Published, and not edited since (the season status stays "approved")
+      isPublished: publishedSeasonIds.has(season.id),
       // seasonId and dateTypeId are only lookup keys, so they're left out of the output
       dateRanges: (dateRangesBySeasonId[season.id] || []).map((dateRange) => ({
         id: dateRange.id,
@@ -867,6 +894,7 @@ router.get(
           publishableId: season.publishableId,
           operatingYear: season.operatingYear,
           status: season.status,
+          isPublished: season.isPublished,
           informationSvcApproved: season.informationSvcApproved,
           reservationSvcApproved: season.reservationSvcApproved,
           readyToPublish: season.readyToPublish,
