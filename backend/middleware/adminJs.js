@@ -21,6 +21,7 @@ import {
   DateRangeAnnual,
   DateType,
   Dateable,
+  DoNotPublishFlag,
   Feature,
   FeatureType,
   GateDetail,
@@ -225,6 +226,14 @@ function getSeasonActions() {
             },
           });
 
+          // delete the "do not publish" history for this season (it links to
+          // the seasonChangeLogs deleted below)
+          await DoNotPublishFlag.destroy({
+            where: {
+              seasonId,
+            },
+          });
+
           // delete every dateChangeLog in this season
           await DateChangeLog.destroy({
             where: {
@@ -404,6 +413,13 @@ const SeasonResource = {
           type: "one-to-many",
           target: {
             resourceId: "PublishingStatuses",
+            joinKey: "seasonId",
+          },
+        },
+        doNotPublishFlags: {
+          type: "one-to-many",
+          target: {
+            resourceId: "DoNotPublishFlags",
             joinKey: "seasonId",
           },
         },
@@ -1161,6 +1177,32 @@ const PublishingStatusResource = {
   },
 };
 
+// Each change adds a new revision, so the "do not publish" history is
+// read-only here
+const DoNotPublishFlagResource = {
+  resource: DoNotPublishFlag,
+  options: {
+    listProperties: [
+      "id",
+      "seasonId",
+      "isGateDetail",
+      "dateableId",
+      "dateTypeId",
+      "revisionNumber",
+      "isLatestRevision",
+      "doNotPublish",
+      "userId",
+      "createdAt",
+    ],
+    actions: {
+      new: { isAccessible: false },
+      edit: { isAccessible: false },
+      delete: { isAccessible: false },
+      bulkDelete: { isAccessible: false },
+    },
+  },
+};
+
 const PublishableResource = {
   resource: Publishable,
   options: hasOneLinkOptions("publishableId", [
@@ -1313,6 +1355,7 @@ const adminOptions = {
     DateRangeAnnual,
     DateRangeResource,
     DateType,
+    DoNotPublishFlagResource,
     Feature,
     FeatureType,
     GateDetailResource,

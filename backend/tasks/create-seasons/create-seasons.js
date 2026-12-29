@@ -128,6 +128,7 @@ export default async function createSeasons(operatingYear, transaction = null) {
         publishableId,
         operatingYear: year,
         status,
+        // New seasons get no DoNotPublishFlags rows: a missing row means allowed to publish
         readyToPublish: true,
         seasonType: SEASON_TYPE.REGULAR,
       },

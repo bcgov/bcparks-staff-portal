@@ -145,6 +145,7 @@ export default async function createWinterSeasons(
         operatingYear: year,
         seasonType: SEASON_TYPE.WINTER,
         status,
+        // New seasons get no DoNotPublishFlags rows: a missing row means allowed to publish
         readyToPublish: true,
       },
       { transaction },
