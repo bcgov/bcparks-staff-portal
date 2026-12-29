@@ -30,6 +30,7 @@ import { queueStrapiTask } from "../../utils/strapi/strapiTaskQueue.js";
 import {
   addPublishingRevisions,
   getPublishedSeasonIds,
+  retireUnsentKeys,
 } from "../../utils/publishingStatus.js";
 
 const router = Router();
@@ -936,17 +937,29 @@ router.post(
         changeLogs.map((changeLog) => [changeLog.seasonId, changeLog.id]),
       );
 
-      // Mark each date type and gate that was sent as published
-      await addPublishingRevisions(
-        publishedSeasons.flatMap(({ season, formattedSeason }) =>
+      const revisions = publishedSeasons.flatMap(
+        ({ season, formattedSeason }) =>
           getPublishRevisions(
             season,
             formattedSeason,
             changeLogIdBySeasonId.get(season.id),
           ),
-        ),
-        { userId: req.user.id, transaction },
       );
+
+      // Publishing covers the whole form, so anything the form no longer
+      // sends (e.g. Gate dates after hasGate was turned off, or an inactive
+      // Feature) is retired rather than left unpublished forever
+      await retireUnsentKeys(
+        publishedSeasons.map(({ season }) => season.id),
+        revisions,
+        { transaction },
+      );
+
+      // Mark each date type and gate that was sent as published
+      await addPublishingRevisions(revisions, {
+        userId: req.user.id,
+        transaction,
+      });
     });
 
     // Send 200 OK response with empty body

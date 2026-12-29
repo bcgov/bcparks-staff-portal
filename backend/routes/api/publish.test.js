@@ -14,6 +14,7 @@ import { queueStrapiTask } from "../../utils/strapi/strapiTaskQueue.js";
 import {
   addPublishingRevisions,
   getPublishedSeasonIds,
+  retireUnsentKeys,
 } from "../../utils/publishingStatus.js";
 import router from "./publish.js";
 
@@ -59,6 +60,7 @@ vi.mock("../../db/connection.js", () => ({
 vi.mock("../../utils/publishingStatus.js", () => ({
   getPublishedSeasonIds: vi.fn(),
   addPublishingRevisions: vi.fn(),
+  retireUnsentKeys: vi.fn(),
 }));
 
 const gateDetail = {
@@ -409,6 +411,15 @@ describe("publish state", () => {
       ],
       { userId: 2, transaction },
     );
+    // Keys the form no longer sends are retired, before the new revisions
+    expect(retireUnsentKeys).toHaveBeenCalledWith(
+      [1],
+      addPublishingRevisions.mock.calls[0][0],
+      { transaction },
+    );
+    expect(retireUnsentKeys.mock.invocationCallOrder[0]).toBeLessThan(
+      addPublishingRevisions.mock.invocationCallOrder[0],
+    );
     expect(res.send).toHaveBeenCalledOnce();
   });
 
@@ -474,6 +485,8 @@ describe("publish state", () => {
     await publishHandler({ body: { seasonIds: [1] }, user: { id: 2 } }, res);
 
     expect(addPublishingRevisions).toHaveBeenCalledWith([], expect.anything());
+    // A season that sends nothing retires all of its keys
+    expect(retireUnsentKeys).toHaveBeenCalledWith([1], [], { transaction });
   });
 
   it("skips seasons that are already published", async () => {
@@ -510,6 +523,12 @@ describe("publish state", () => {
       [expect.objectContaining({ seasonId: 2 })],
       expect.anything(),
     );
+    // Already-published seasons keep their publish state
+    expect(retireUnsentKeys).toHaveBeenCalledWith(
+      [2],
+      expect.anything(),
+      expect.anything(),
+    );
   });
 
   it("returns an error and records nothing when every season is already published", async () => {
@@ -532,6 +551,7 @@ describe("publish state", () => {
     expect(queueStrapiTask).not.toHaveBeenCalled();
     expect(SeasonChangeLog.bulkCreate).not.toHaveBeenCalled();
     expect(addPublishingRevisions).not.toHaveBeenCalled();
+    expect(retireUnsentKeys).not.toHaveBeenCalled();
   });
 });
 

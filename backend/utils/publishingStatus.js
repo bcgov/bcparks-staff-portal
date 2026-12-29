@@ -1,9 +1,10 @@
 // Reads and writes the granular publish state in PublishingStatuses.
 // Rows are never edited: each change adds a revision for its key
 // (Season + Dateable + DateType, or a season's gate hours), and only the old
-// row's isLatestRevision flag is turned off.
+// row's isLatestRevision flag is turned off. A key that a form no longer
+// publishes is retired: its latest row's flag is turned off with no new row.
 
-import { Op } from "sequelize";
+import { col, fn, Op } from "sequelize";
 import { PublishingStatus } from "../models/index.js";
 
 // The System user, for revisions written by tasks with no real user
@@ -54,6 +55,34 @@ async function getLatestRevisions(
     raw: true,
     transaction,
   });
+}
+
+/**
+ * Returns the highest revision number of every key of some seasons, including
+ * retired keys that have no latest row.
+ * @param {Array<number>} seasonIds Season IDs
+ * @param {Object} [options] Options
+ * @param {Transaction} [options.transaction] Sequelize transaction
+ * @returns {Promise<Map<string, number>>} Highest revision number by key
+ */
+async function getHighestRevisionNumbers(
+  seasonIds,
+  { transaction = null } = {},
+) {
+  const rows = await PublishingStatus.findAll({
+    attributes: [
+      "seasonId",
+      "dateableId",
+      "dateTypeId",
+      [fn("MAX", col("revisionNumber")), "revisionNumber"],
+    ],
+    where: { seasonId: { [Op.in]: seasonIds } },
+    group: ["seasonId", "dateableId", "dateTypeId"],
+    raw: true,
+    transaction,
+  });
+
+  return new Map(rows.map((row) => [getKey(row), Number(row.revisionNumber)]));
 }
 
 /**
@@ -128,6 +157,18 @@ export async function addPublishingRevisions(
     .map((revision) => latestRowByKey.get(getKey(revision)))
     .filter(Boolean);
 
+  // A key with no latest row may have been retired (see retireUnsentKeys), so
+  // continue its numbering: the table allows each revision number once per key
+  const newKeyRevisions = revisions.filter(
+    (revision) => !latestRowByKey.has(getKey(revision)),
+  );
+  const highestRevisionByKey = newKeyRevisions.length
+    ? await getHighestRevisionNumbers(
+        [...new Set(newKeyRevisions.map((revision) => revision.seasonId))],
+        { transaction },
+      )
+    : new Map();
+
   // Turn off the old latest rows first: the unique index allows only one
   // latest row per key
   if (previousRows.length) {
@@ -142,14 +183,18 @@ export async function addPublishingRevisions(
 
   return PublishingStatus.bulkCreate(
     revisions.map((revision) => {
-      const previousRow = latestRowByKey.get(getKey(revision));
+      const key = getKey(revision);
+      const previousRevisionNumber =
+        latestRowByKey.get(key)?.revisionNumber ??
+        highestRevisionByKey.get(key) ??
+        0;
 
       return {
         seasonId: revision.seasonId,
         isGateDetail: revision.isGateDetail,
         dateableId: revision.dateableId ?? null,
         dateTypeId: revision.dateTypeId ?? null,
-        revisionNumber: (previousRow?.revisionNumber ?? 0) + 1,
+        revisionNumber: previousRevisionNumber + 1,
         isLatestRevision: true,
         isPublished: revision.isPublished,
         // The table requires publishedData exactly when isPublished is true
@@ -196,4 +241,41 @@ export async function markSeasonsUnpublished(
   );
 
   return publishedRows.length;
+}
+
+/**
+ * Retires every key of the given seasons that a whole-form publish didn't
+ * send, such as a Park's Gate date type after hasGate was turned off, or a
+ * Feature removed from its Park Area. Its latest row stops being the latest,
+ * with no new row, so it no longer counts towards the season being published.
+ * Its earlier revisions are kept, and if the key comes back it continues from
+ * its last revision number.
+ * @param {Array<number>} seasonIds IDs of the seasons being published
+ * @param {Array<Object>} sentRevisions The revisions recorded for this publish
+ *   (seasonId, dateableId and dateTypeId identify each key)
+ * @param {Object} [options] Options
+ * @param {Transaction} [options.transaction] Sequelize transaction
+ * @returns {Promise<number>} Number of keys retired
+ */
+export async function retireUnsentKeys(
+  seasonIds,
+  sentRevisions,
+  { transaction = null } = {},
+) {
+  const sentKeys = new Set(sentRevisions.map(getKey));
+  const unsentRows = (
+    await getLatestRevisions(seasonIds, { transaction })
+  ).filter((row) => !sentKeys.has(getKey(row)));
+
+  if (unsentRows.length) {
+    await PublishingStatus.update(
+      { isLatestRevision: false },
+      {
+        where: { id: { [Op.in]: unsentRows.map((row) => row.id) } },
+        transaction,
+      },
+    );
+  }
+
+  return unsentRows.length;
 }

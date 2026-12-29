@@ -6,6 +6,7 @@ import {
   getPublishedSeasonIds,
   isSeasonPublished,
   markSeasonsUnpublished,
+  retireUnsentKeys,
 } from "./publishingStatus.js";
 
 vi.mock("../models/index.js", () => ({
@@ -105,6 +106,8 @@ describe("addPublishingRevisions", () => {
       // Not in this write, so left alone
       latestRow({ id: 13, dateTypeId: 9, revisionNumber: 4 }),
     ]);
+    // Highest revision numbers, for the key with no latest row
+    PublishingStatus.findAll.mockResolvedValueOnce([]);
 
     await addPublishingRevisions(
       [
@@ -189,7 +192,9 @@ describe("addPublishingRevisions", () => {
   });
 
   it("skips the update when no key has a previous revision", async () => {
-    PublishingStatus.findAll.mockResolvedValueOnce([]);
+    PublishingStatus.findAll
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
 
     await addPublishingRevisions(
       [
@@ -207,6 +212,42 @@ describe("addPublishingRevisions", () => {
     expect(PublishingStatus.bulkCreate).toHaveBeenCalledWith(
       [expect.objectContaining({ revisionNumber: 1, userId: 0 })],
       { transaction: null },
+    );
+  });
+
+  it("continues the numbering of a retired key", async () => {
+    // No latest row: the key was retired at revision 4
+    PublishingStatus.findAll
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { seasonId: 1, dateableId: 10, dateTypeId: 7, revisionNumber: 4 },
+      ]);
+
+    await addPublishingRevisions(
+      [
+        {
+          seasonId: 1,
+          isGateDetail: false,
+          dateableId: 10,
+          dateTypeId: 7,
+          isPublished: true,
+          publishedData: [],
+        },
+      ],
+      { userId: 2, transaction },
+    );
+
+    expect(PublishingStatus.findAll.mock.calls[1][0]).toEqual(
+      expect.objectContaining({
+        where: { seasonId: { [Op.in]: [1] } },
+        group: ["seasonId", "dateableId", "dateTypeId"],
+        transaction,
+      }),
+    );
+    expect(PublishingStatus.update).not.toHaveBeenCalled();
+    expect(PublishingStatus.bulkCreate).toHaveBeenCalledWith(
+      [expect.objectContaining({ dateTypeId: 7, revisionNumber: 5 })],
+      { transaction },
     );
   });
 
@@ -280,5 +321,58 @@ describe("markSeasonsUnpublished", () => {
     expect(await markSeasonsUnpublished([1], { userId: 2 })).toBe(0);
     expect(PublishingStatus.update).not.toHaveBeenCalled();
     expect(PublishingStatus.bulkCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("retireUnsentKeys", () => {
+  it("retires the keys of the published seasons that weren't sent", async () => {
+    PublishingStatus.findAll.mockResolvedValueOnce([
+      // Sent again, so kept
+      latestRow({ id: 11, dateTypeId: 5 }),
+      latestRow({
+        id: 12,
+        isGateDetail: true,
+        dateableId: null,
+        dateTypeId: null,
+      }),
+      // e.g. Gate dates after hasGate was turned off
+      latestRow({ id: 13, dateTypeId: 1, isPublished: false }),
+      // e.g. a Feature removed from the Park Area
+      latestRow({ id: 14, dateableId: 20, dateTypeId: 5 }),
+    ]);
+
+    const count = await retireUnsentKeys(
+      [1],
+      [
+        { seasonId: 1, isGateDetail: false, dateableId: 10, dateTypeId: 5 },
+        { seasonId: 1, isGateDetail: true },
+      ],
+      { transaction },
+    );
+
+    expect(count).toBe(2);
+    expect(PublishingStatus.findAll.mock.calls[0][0].where).toEqual({
+      seasonId: { [Op.in]: [1] },
+      isLatestRevision: true,
+    });
+    expect(PublishingStatus.update).toHaveBeenCalledWith(
+      { isLatestRevision: false },
+      { where: { id: { [Op.in]: [13, 14] } }, transaction },
+    );
+    expect(PublishingStatus.bulkCreate).not.toHaveBeenCalled();
+  });
+
+  it("writes nothing when every key was sent", async () => {
+    PublishingStatus.findAll.mockResolvedValueOnce([
+      latestRow({ id: 11, dateTypeId: 5 }),
+    ]);
+
+    const count = await retireUnsentKeys(
+      [1],
+      [{ seasonId: 1, isGateDetail: false, dateableId: 10, dateTypeId: 5 }],
+    );
+
+    expect(count).toBe(0);
+    expect(PublishingStatus.update).not.toHaveBeenCalled();
   });
 });
