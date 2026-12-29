@@ -30,7 +30,7 @@ import { queueStrapiTask } from "../../utils/strapi/strapiTaskQueue.js";
 import {
   addPublishingRevisions,
   getPublishedSeasonIds,
-  lockSeasonsForPublish,
+  lockPublishingState,
   retireUnsentKeys,
 } from "../../utils/publishingStatus.js";
 
@@ -758,14 +758,13 @@ router.post(
   asyncHandler(async (req, res) => {
     const seasonIds = req.body.seasonIds;
 
-    // Lock the requested seasons before checking which can be published, and
-    // hold the lock until the publish is recorded. A save that commits after
-    // the payload is read then waits, and marks its edits unpublished after
-    // this publish, instead of having them recorded as published here.
-    // The locks are taken without waiting while holding others, so this can't
-    // deadlock with a save that locks the same seasons in another order.
+    // Take the publish state lock exclusively before checking which seasons
+    // can be published, and hold it until the publish is recorded. A save that
+    // would change publish state meanwhile waits, then marks its edits
+    // unpublished after this publish, instead of having them recorded as
+    // published here.
     const error = await sequelize.transaction(async (transaction) => {
-      await lockSeasonsForPublish(seasonIds, transaction);
+      await lockPublishingState(transaction, { exclusive: true });
 
       // Fetch all approved seasons that are ready to publish
       const approvedSeasons = await Season.findAll({

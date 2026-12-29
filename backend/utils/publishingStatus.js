@@ -3,11 +3,14 @@
 // (Season + Dateable + DateType, or a season's gate hours), and only the old
 // row's isLatestRevision flag is turned off. A key that a form no longer
 // publishes is retired: its latest row's flag is turned off with no new row.
-// Every write locks the affected Season rows first, so concurrent publishes and
-// saves of a season take turns instead of computing the same next revision.
+//
+// Writers coordinate with one advisory lock (see lockPublishingState): a
+// publish holds it exclusively, and everything else that writes publish state
+// holds it shared. Shared writers of the same season are already serialized by
+// the Season row lock their update takes before they write publish state.
 
-import { col, fn, Op, Transaction } from "sequelize";
-import { PublishingStatus, Season } from "../models/index.js";
+import { col, fn, Op } from "sequelize";
+import { PublishingStatus } from "../models/index.js";
 
 // The System user, for revisions written by tasks with no real user
 export const SYSTEM_USER_ID = 0;
@@ -38,148 +41,35 @@ function inTransaction(transaction, callback) {
   return PublishingStatus.sequelize.transaction(callback);
 }
 
+// Arbitrary app-wide key for the publish state advisory lock. Nothing else in
+// this app uses advisory locks.
+const PUBLISHING_LOCK_KEY = 2148000001;
+
 /**
- * Locks the given Season rows until the transaction ends, in ID order so two
- * writers can't deadlock. Saves already lock the Season row they update, so
- * this also makes publish state writes wait for an in-progress save.
- * Uses FOR NO KEY UPDATE, which still conflicts with itself and with Season
- * updates, but not with the KEY SHARE locks taken when a SeasonChangeLog is
- * inserted. FOR UPDATE would deadlock two writers that each inserted a change
- * log for the same season first.
- * @param {Array<number>} seasonIds Season IDs
+ * Takes the publish state advisory lock until the transaction ends.
+ * A publish takes it exclusively, so no save can write publish state between
+ * reading the publish data and recording the publish. Saves and tasks take it
+ * shared, so they don't block each other, only a publish.
+ * To avoid deadlocks, take it at the start of the transaction, before any row
+ * locks. The helpers below also take it (shared) for callers that don't; if
+ * the transaction already holds it, that returns at once.
  * @param {Transaction} transaction Sequelize transaction
+ * @param {Object} [options] Options
+ * @param {boolean} [options.exclusive=false] True for a publish
  * @returns {Promise<void>}
  */
-async function lockSeasons(seasonIds, transaction) {
-  if (!seasonIds?.length) return;
+export async function lockPublishingState(
+  transaction,
+  { exclusive = false } = {},
+) {
+  const lockFunction = exclusive
+    ? "pg_advisory_xact_lock"
+    : "pg_advisory_xact_lock_shared";
 
-  await Season.findAll({
-    attributes: ["id"],
-    where: { id: { [Op.in]: seasonIds } },
-    order: [["id", "ASC"]],
-    lock: Transaction.LOCK.NO_KEY_UPDATE,
-    raw: true,
+  await PublishingStatus.sequelize.query(`SELECT ${lockFunction}(:key)`, {
+    replacements: { key: PUBLISHING_LOCK_KEY },
     transaction,
   });
-}
-
-// Thrown inside a savepoint to roll it back, which releases the row locks
-// taken in it
-class ReleaseSavepoint extends Error {}
-
-/**
- * Runs a function in a savepoint of the transaction. The savepoint is kept
- * unless the function asks for it to be rolled back, which releases the row
- * locks taken in it.
- * @param {Transaction} transaction Sequelize transaction
- * @param {Function} work Receives the savepoint transaction, and returns
- *   { result, release }: the value to resolve with, and whether to roll back
- * @returns {Promise<*>} The function's result
- */
-async function inSavepoint(transaction, work) {
-  let outcome = null;
-
-  try {
-    await PublishingStatus.sequelize.transaction(
-      { transaction },
-      async (savepoint) => {
-        outcome = await work(savepoint);
-
-        if (outcome.release) throw new ReleaseSavepoint();
-      },
-    );
-  } catch (error) {
-    if (!(error instanceof ReleaseSavepoint)) throw error;
-  }
-
-  return outcome.result;
-}
-
-/**
- * Tries to lock all the given Season rows without waiting. Keeps the locks if
- * every season was free; otherwise releases them all.
- * @param {Array<number>} seasonIds IDs of existing seasons
- * @param {Transaction} transaction Sequelize transaction
- * @returns {Promise<number|null>} The ID of a busy season, or null if all were locked
- */
-function tryLockAllSeasons(seasonIds, transaction) {
-  return inSavepoint(transaction, async (savepoint) => {
-    const lockedRows = await Season.findAll({
-      attributes: ["id"],
-      where: { id: { [Op.in]: seasonIds } },
-      order: [["id", "ASC"]],
-      lock: Transaction.LOCK.NO_KEY_UPDATE,
-      skipLocked: true,
-      raw: true,
-      transaction: savepoint,
-    });
-    const lockedIds = new Set(lockedRows.map((season) => season.id));
-    const busyId = seasonIds.find((id) => !lockedIds.has(id)) ?? null;
-
-    return { result: busyId, release: busyId !== null };
-  });
-}
-
-/**
- * Waits until no other transaction holds the Season row's lock, then releases
- * it again.
- * @param {number} seasonId Season ID
- * @param {Transaction} transaction Sequelize transaction
- * @returns {Promise<boolean>} False if the season no longer exists
- */
-function waitForSeason(seasonId, transaction) {
-  return inSavepoint(transaction, async (savepoint) => {
-    const rows = await Season.findAll({
-      attributes: ["id"],
-      where: { id: seasonId },
-      lock: Transaction.LOCK.NO_KEY_UPDATE,
-      raw: true,
-      transaction: savepoint,
-    });
-
-    return { result: rows.length > 0, release: true };
-  });
-}
-
-/**
- * Locks the given Season rows for a publish without ever waiting for a lock
- * while holding another, so a publish can't deadlock with a writer that locks
- * the same seasons in a different order (e.g. a save that locks its season,
- * then the derived winter seasons it propagates to). It locks every season
- * that's free at once; if any is busy, it releases them all, waits for that
- * one season's writer to finish, and tries again.
- * Call it before the transaction takes any other row locks.
- * @param {Array<number>} seasonIds Season IDs
- * @param {Transaction} transaction Sequelize transaction
- * @returns {Promise<void>}
- */
-export async function lockSeasonsForPublish(seasonIds, transaction) {
-  if (!seasonIds?.length) return;
-
-  // Seasons that don't exist can't be locked, so they aren't waited for
-  const existingRows = await Season.findAll({
-    attributes: ["id"],
-    where: { id: { [Op.in]: seasonIds } },
-    order: [["id", "ASC"]],
-    raw: true,
-    transaction,
-  });
-  let pendingIds = existingRows.map((season) => season.id);
-  let busyId = await tryLockAllSeasons(pendingIds, transaction);
-
-  while (busyId !== null) {
-    // Wait for the busy season's writer, holding no other lock. A season
-    // deleted meanwhile is no longer waited for.
-    const stillExists = await waitForSeason(busyId, transaction);
-
-    if (!stillExists) {
-      const deletedId = busyId;
-
-      pendingIds = pendingIds.filter((id) => id !== deletedId);
-    }
-
-    busyId = await tryLockAllSeasons(pendingIds, transaction);
-  }
 }
 
 /**
@@ -297,8 +187,8 @@ export async function isSeasonPublished(seasonId, { transaction = null } = {}) {
 async function writeRevisions(revisions, { userId, transaction }) {
   const seasonIds = [...new Set(revisions.map((row) => row.seasonId))];
 
-  // Read the latest revisions only once no other writer can change them
-  await lockSeasons(seasonIds, transaction);
+  // Read the latest revisions only once a publish can't change them
+  await lockPublishingState(transaction);
 
   const latestRows = await getLatestRevisions(seasonIds, { transaction });
   const latestRowByKey = new Map(latestRows.map((row) => [getKey(row), row]));
@@ -403,7 +293,7 @@ export async function markSeasonsUnpublished(
   if (!seasonIds.length) return 0;
 
   return inTransaction(transaction, async (writeTransaction) => {
-    await lockSeasons(seasonIds, writeTransaction);
+    await lockPublishingState(writeTransaction);
 
     const publishedRows = await getLatestRevisions(seasonIds, {
       where: { isPublished: true },
@@ -450,7 +340,7 @@ export async function retireUnsentKeys(
   const sentKeys = new Set(sentRevisions.map(getKey));
 
   return inTransaction(transaction, async (writeTransaction) => {
-    await lockSeasons(seasonIds, writeTransaction);
+    await lockPublishingState(writeTransaction);
 
     const unsentRows = (
       await getLatestRevisions(seasonIds, { transaction: writeTransaction })

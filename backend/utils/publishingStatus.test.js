@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Op, Transaction } from "sequelize";
-import { PublishingStatus, Season } from "../models/index.js";
+import { Op } from "sequelize";
+import { PublishingStatus } from "../models/index.js";
 import {
   addPublishingRevisions,
   getPublishedSeasonIds,
   isSeasonPublished,
-  lockSeasonsForPublish,
+  lockPublishingState,
   markSeasonsUnpublished,
   retireUnsentKeys,
 } from "./publishingStatus.js";
@@ -19,41 +19,31 @@ vi.mock("../models/index.js", () => ({
     update: vi.fn(),
     bulkCreate: vi.fn(async (rows) => rows),
     sequelize: {
-      // A new transaction, or a savepoint when given { transaction }.
-      // Errors are rethrown, as Sequelize does after rolling back.
-      transaction: vi.fn((optionsOrCallback, callback) =>
-        typeof optionsOrCallback === "function"
-          ? optionsOrCallback(ownTransaction)
-          : callback({ id: "savepoint" }),
-      ),
+      transaction: vi.fn((callback) => callback(ownTransaction)),
+      query: vi.fn(),
     },
-  },
-  Season: {
-    findAll: vi.fn(),
   },
 }));
 
 const transaction = { id: "transaction" };
 
 /**
- * Asserts that the Season rows were locked in the transaction, before any
- * publish state was read.
- * @param {Array<number>} seasonIds Season IDs expected to be locked
+ * Asserts that the shared publish state lock was taken in the transaction,
+ * before any publish state was read.
  * @param {Object} expectedTransaction Transaction expected to hold the lock
  * @returns {void}
  */
-function expectSeasonsLocked(seasonIds, expectedTransaction) {
-  expect(Season.findAll).toHaveBeenCalledWith({
-    attributes: ["id"],
-    where: { id: { [Op.in]: seasonIds } },
-    order: [["id", "ASC"]],
-    lock: Transaction.LOCK.NO_KEY_UPDATE,
-    raw: true,
-    transaction: expectedTransaction,
-  });
-  expect(Season.findAll.mock.invocationCallOrder[0]).toBeLessThan(
-    PublishingStatus.findAll.mock.invocationCallOrder[0],
+function expectSharedLock(expectedTransaction) {
+  expect(PublishingStatus.sequelize.query).toHaveBeenCalledWith(
+    "SELECT pg_advisory_xact_lock_shared(:key)",
+    {
+      replacements: { key: expect.any(Number) },
+      transaction: expectedTransaction,
+    },
   );
+  expect(
+    PublishingStatus.sequelize.query.mock.invocationCallOrder[0],
+  ).toBeLessThan(PublishingStatus.findAll.mock.invocationCallOrder[0]);
 }
 
 /**
@@ -178,7 +168,7 @@ describe("addPublishingRevisions", () => {
       { userId: 2, transaction },
     );
 
-    expectSeasonsLocked([1], transaction);
+    expectSharedLock(transaction);
     expect(PublishingStatus.sequelize.transaction).not.toHaveBeenCalled();
     expect(PublishingStatus.update).toHaveBeenCalledWith(
       { isLatestRevision: false },
@@ -249,7 +239,7 @@ describe("addPublishingRevisions", () => {
 
     // With no transaction given, it writes in its own
     expect(PublishingStatus.sequelize.transaction).toHaveBeenCalledOnce();
-    expectSeasonsLocked([1], ownTransaction);
+    expectSharedLock(ownTransaction);
 
     expect(PublishingStatus.update).not.toHaveBeenCalled();
     expect(PublishingStatus.bulkCreate).toHaveBeenCalledWith(
@@ -326,7 +316,7 @@ describe("markSeasonsUnpublished", () => {
     });
 
     expect(count).toBe(2);
-    expectSeasonsLocked([1], transaction);
+    expectSharedLock(transaction);
     expect(PublishingStatus.findAll.mock.calls[0][0].where).toEqual({
       isPublished: true,
       seasonId: { [Op.in]: [1] },
@@ -363,7 +353,7 @@ describe("markSeasonsUnpublished", () => {
     PublishingStatus.findAll.mockResolvedValueOnce([]);
 
     expect(await markSeasonsUnpublished([1], { userId: 2 })).toBe(0);
-    expectSeasonsLocked([1], ownTransaction);
+    expectSharedLock(ownTransaction);
     expect(PublishingStatus.update).not.toHaveBeenCalled();
     expect(PublishingStatus.bulkCreate).not.toHaveBeenCalled();
   });
@@ -396,7 +386,7 @@ describe("retireUnsentKeys", () => {
     );
 
     expect(count).toBe(2);
-    expectSeasonsLocked([1], transaction);
+    expectSharedLock(transaction);
     expect(PublishingStatus.findAll.mock.calls[0][0].where).toEqual({
       seasonId: { [Op.in]: [1] },
       isLatestRevision: true,
@@ -423,100 +413,24 @@ describe("retireUnsentKeys", () => {
   });
 });
 
-describe("lockSeasonsForPublish", () => {
-  /**
-   * Returns the where, lock and skipLocked options of each Season query.
-   * @returns {Array<Object>} Options of each Season.findAll call
-   */
-  function seasonQueries() {
-    return Season.findAll.mock.calls.map(([options]) => ({
-      where: options.where,
-      lock: options.lock ?? null,
-      skipLocked: options.skipLocked ?? false,
-    }));
-  }
+describe("lockPublishingState", () => {
+  it("takes the lock shared by default", async () => {
+    await lockPublishingState(transaction);
 
-  it("locks every season at once when none is busy", async () => {
-    Season.findAll
-      // Existing seasons
-      .mockResolvedValueOnce([{ id: 1 }, { id: 2 }])
-      // Locked without waiting
-      .mockResolvedValueOnce([{ id: 1 }, { id: 2 }]);
-
-    await lockSeasonsForPublish([2, 1, 99], transaction);
-
-    expect(seasonQueries()).toEqual([
-      {
-        where: { id: { [Op.in]: [2, 1, 99] } },
-        lock: null,
-        skipLocked: false,
-      },
-      {
-        where: { id: { [Op.in]: [1, 2] } },
-        lock: Transaction.LOCK.NO_KEY_UPDATE,
-        skipLocked: true,
-      },
-    ]);
-    // One savepoint, kept
-    expect(PublishingStatus.sequelize.transaction).toHaveBeenCalledOnce();
-    expect(PublishingStatus.sequelize.transaction).toHaveBeenCalledWith(
-      { transaction },
-      expect.any(Function),
+    expect(PublishingStatus.sequelize.query).toHaveBeenCalledWith(
+      "SELECT pg_advisory_xact_lock_shared(:key)",
+      { replacements: { key: expect.any(Number) }, transaction },
     );
   });
 
-  it("releases its locks to wait for a busy season, then tries again", async () => {
-    Season.findAll
-      .mockResolvedValueOnce([{ id: 1 }, { id: 2 }])
-      // Season 2 is busy
-      .mockResolvedValueOnce([{ id: 1 }])
-      // Waited for season 2 alone
-      .mockResolvedValueOnce([{ id: 2 }])
-      .mockResolvedValueOnce([{ id: 1 }, { id: 2 }]);
+  it("takes the same lock exclusively for a publish", async () => {
+    await lockPublishingState(transaction);
+    await lockPublishingState(transaction, { exclusive: true });
 
-    await lockSeasonsForPublish([1, 2], transaction);
+    const [[, sharedOptions], [exclusiveQuery, exclusiveOptions]] =
+      PublishingStatus.sequelize.query.mock.calls;
 
-    expect(seasonQueries().slice(1)).toEqual([
-      {
-        where: { id: { [Op.in]: [1, 2] } },
-        lock: Transaction.LOCK.NO_KEY_UPDATE,
-        skipLocked: true,
-      },
-      // Waits for the busy season, holding nothing else
-      {
-        where: { id: 2 },
-        lock: Transaction.LOCK.NO_KEY_UPDATE,
-        skipLocked: false,
-      },
-      {
-        where: { id: { [Op.in]: [1, 2] } },
-        lock: Transaction.LOCK.NO_KEY_UPDATE,
-        skipLocked: true,
-      },
-    ]);
-    // Each attempt and the wait run in their own savepoint
-    expect(PublishingStatus.sequelize.transaction).toHaveBeenCalledTimes(3);
-  });
-
-  it("stops waiting for a season that was deleted", async () => {
-    Season.findAll
-      .mockResolvedValueOnce([{ id: 1 }, { id: 2 }])
-      .mockResolvedValueOnce([{ id: 1 }])
-      // Season 2 no longer exists
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: 1 }]);
-
-    await lockSeasonsForPublish([1, 2], transaction);
-
-    expect(Season.findAll.mock.calls[3][0].where).toEqual({
-      id: { [Op.in]: [1] },
-    });
-    expect(Season.findAll).toHaveBeenCalledTimes(4);
-  });
-
-  it("does nothing for an empty list", async () => {
-    await lockSeasonsForPublish([], transaction);
-
-    expect(Season.findAll).not.toHaveBeenCalled();
+    expect(exclusiveQuery).toBe("SELECT pg_advisory_xact_lock(:key)");
+    expect(exclusiveOptions).toEqual(sharedOptions);
   });
 });

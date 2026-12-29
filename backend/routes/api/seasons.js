@@ -18,7 +18,10 @@ import {
   fetchHasGateHistory,
 } from "../../utils/seasonApprovalHelpers.js";
 import { sendSeasonNotifications } from "../../utils/email/seasonNotifications.js";
-import { isSeasonPublished } from "../../utils/publishingStatus.js";
+import {
+  isSeasonPublished,
+  lockPublishingState,
+} from "../../utils/publishingStatus.js";
 
 import {
   Park,
@@ -745,6 +748,10 @@ router.post(
     }));
 
     try {
+      // Saving can change publish state, so take the publish state lock
+      // (shared) before any row locks, to wait for an in-progress publish
+      await lockPublishingState(transaction);
+
       // Check if the season exists
       const season = await Season.findByPk(seasonId, {
         transaction,
