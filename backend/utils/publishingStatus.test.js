@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Op } from "sequelize";
-import { PublishingStatus } from "../models/index.js";
+import { PublishingStatus, Season } from "../models/index.js";
 import {
   addPublishingRevisions,
   getPublishedSeasonIds,
@@ -9,15 +9,45 @@ import {
   retireUnsentKeys,
 } from "./publishingStatus.js";
 
+// The transaction a write starts when it isn't given one
+const ownTransaction = vi.hoisted(() => ({ id: "own transaction" }));
+
 vi.mock("../models/index.js", () => ({
   PublishingStatus: {
     findAll: vi.fn(),
     update: vi.fn(),
     bulkCreate: vi.fn(async (rows) => rows),
+    sequelize: {
+      transaction: vi.fn((callback) => callback(ownTransaction)),
+    },
+  },
+  Season: {
+    findAll: vi.fn(),
   },
 }));
 
 const transaction = { id: "transaction" };
+
+/**
+ * Asserts that the Season rows were locked in the transaction, before any
+ * publish state was read.
+ * @param {Array<number>} seasonIds Season IDs expected to be locked
+ * @param {Object} expectedTransaction Transaction expected to hold the lock
+ * @returns {void}
+ */
+function expectSeasonsLocked(seasonIds, expectedTransaction) {
+  expect(Season.findAll).toHaveBeenCalledWith({
+    attributes: ["id"],
+    where: { id: { [Op.in]: seasonIds } },
+    order: [["id", "ASC"]],
+    lock: true,
+    raw: true,
+    transaction: expectedTransaction,
+  });
+  expect(Season.findAll.mock.invocationCallOrder[0]).toBeLessThan(
+    PublishingStatus.findAll.mock.invocationCallOrder[0],
+  );
+}
 
 /**
  * Builds a latest PublishingStatus row as getLatestRevisions reads it.
@@ -141,6 +171,8 @@ describe("addPublishingRevisions", () => {
       { userId: 2, transaction },
     );
 
+    expectSeasonsLocked([1], transaction);
+    expect(PublishingStatus.sequelize.transaction).not.toHaveBeenCalled();
     expect(PublishingStatus.update).toHaveBeenCalledWith(
       { isLatestRevision: false },
       { where: { id: { [Op.in]: [11, 12] } }, transaction },
@@ -208,10 +240,14 @@ describe("addPublishingRevisions", () => {
       { userId: 0 },
     );
 
+    // With no transaction given, it writes in its own
+    expect(PublishingStatus.sequelize.transaction).toHaveBeenCalledOnce();
+    expectSeasonsLocked([1], ownTransaction);
+
     expect(PublishingStatus.update).not.toHaveBeenCalled();
     expect(PublishingStatus.bulkCreate).toHaveBeenCalledWith(
       [expect.objectContaining({ revisionNumber: 1, userId: 0 })],
-      { transaction: null },
+      { transaction: ownTransaction },
     );
   });
 
@@ -283,6 +319,7 @@ describe("markSeasonsUnpublished", () => {
     });
 
     expect(count).toBe(2);
+    expectSeasonsLocked([1], transaction);
     expect(PublishingStatus.findAll.mock.calls[0][0].where).toEqual({
       isPublished: true,
       seasonId: { [Op.in]: [1] },
@@ -319,6 +356,7 @@ describe("markSeasonsUnpublished", () => {
     PublishingStatus.findAll.mockResolvedValueOnce([]);
 
     expect(await markSeasonsUnpublished([1], { userId: 2 })).toBe(0);
+    expectSeasonsLocked([1], ownTransaction);
     expect(PublishingStatus.update).not.toHaveBeenCalled();
     expect(PublishingStatus.bulkCreate).not.toHaveBeenCalled();
   });
@@ -351,6 +389,7 @@ describe("retireUnsentKeys", () => {
     );
 
     expect(count).toBe(2);
+    expectSeasonsLocked([1], transaction);
     expect(PublishingStatus.findAll.mock.calls[0][0].where).toEqual({
       seasonId: { [Op.in]: [1] },
       isLatestRevision: true,

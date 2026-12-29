@@ -3,9 +3,11 @@
 // (Season + Dateable + DateType, or a season's gate hours), and only the old
 // row's isLatestRevision flag is turned off. A key that a form no longer
 // publishes is retired: its latest row's flag is turned off with no new row.
+// Every write locks the affected Season rows first, so concurrent publishes and
+// saves of a season take turns instead of computing the same next revision.
 
 import { col, fn, Op } from "sequelize";
-import { PublishingStatus } from "../models/index.js";
+import { PublishingStatus, Season } from "../models/index.js";
 
 // The System user, for revisions written by tasks with no real user
 export const SYSTEM_USER_ID = 0;
@@ -21,6 +23,38 @@ export const SYSTEM_USER_ID = 0;
  */
 function getKey({ seasonId, dateableId = null, dateTypeId = null }) {
   return `${seasonId}:${dateableId ?? ""}:${dateTypeId ?? ""}`;
+}
+
+/**
+ * Runs a callback in the given transaction, or in a new one if there is none,
+ * so a write's reads, lock and changes always commit together.
+ * @param {Transaction|null} transaction Sequelize transaction, if any
+ * @param {Function} callback Receives the transaction to use
+ * @returns {Promise<*>} The callback's result
+ */
+function inTransaction(transaction, callback) {
+  if (transaction) return callback(transaction);
+
+  return PublishingStatus.sequelize.transaction(callback);
+}
+
+/**
+ * Locks the given Season rows until the transaction ends, in ID order so two
+ * writers can't deadlock. Saves already lock the Season row they update, so
+ * this also makes publish state writes wait for an in-progress save.
+ * @param {Array<number>} seasonIds Season IDs
+ * @param {Transaction} transaction Sequelize transaction
+ * @returns {Promise<void>}
+ */
+async function lockSeasons(seasonIds, transaction) {
+  await Season.findAll({
+    attributes: ["id"],
+    where: { id: { [Op.in]: seasonIds } },
+    order: [["id", "ASC"]],
+    lock: true,
+    raw: true,
+    transaction,
+  });
 }
 
 /**
@@ -128,28 +162,19 @@ export async function isSeasonPublished(seasonId, { transaction = null } = {}) {
 }
 
 /**
- * Adds a new revision for each given key, and marks the key's previous
- * revision as no longer the latest.
- * @param {Array<Object>} revisions New revision values
- * @param {number} revisions[].seasonId Season ID
- * @param {boolean} revisions[].isGateDetail True for the season's gate hours
- * @param {number|null} [revisions[].dateableId] Dateable ID (null for gate rows)
- * @param {number|null} [revisions[].dateTypeId] DateType ID (null for gate rows)
- * @param {boolean} revisions[].isPublished Whether this revision is a publish
- * @param {Object|Array|null} [revisions[].publishedData] What was sent to the API (publish revisions only)
- * @param {number|null} [revisions[].seasonChangeLogId] SeasonChangeLog that holds the note
+ * Writes the revisions for addPublishingRevisions, in a transaction.
+ * @param {Array<Object>} revisions New revision values (see addPublishingRevisions)
  * @param {Object} options Options
- * @param {number} options.userId User making the change (SYSTEM_USER_ID for tasks)
- * @param {Transaction} [options.transaction] Sequelize transaction
+ * @param {number} options.userId User making the change
+ * @param {Transaction} options.transaction Sequelize transaction
  * @returns {Promise<Array<Object>>} The created PublishingStatus rows
  */
-export async function addPublishingRevisions(
-  revisions,
-  { userId, transaction = null },
-) {
-  if (!revisions.length) return [];
-
+async function writeRevisions(revisions, { userId, transaction }) {
   const seasonIds = [...new Set(revisions.map((row) => row.seasonId))];
+
+  // Read the latest revisions only once no other writer can change them
+  await lockSeasons(seasonIds, transaction);
+
   const latestRows = await getLatestRevisions(seasonIds, { transaction });
   const latestRowByKey = new Map(latestRows.map((row) => [getKey(row), row]));
 
@@ -208,6 +233,33 @@ export async function addPublishingRevisions(
 }
 
 /**
+ * Adds a new revision for each given key, and marks the key's previous
+ * revision as no longer the latest.
+ * @param {Array<Object>} revisions New revision values
+ * @param {number} revisions[].seasonId Season ID
+ * @param {boolean} revisions[].isGateDetail True for the season's gate hours
+ * @param {number|null} [revisions[].dateableId] Dateable ID (null for gate rows)
+ * @param {number|null} [revisions[].dateTypeId] DateType ID (null for gate rows)
+ * @param {boolean} revisions[].isPublished Whether this revision is a publish
+ * @param {Object|Array|null} [revisions[].publishedData] What was sent to the API (publish revisions only)
+ * @param {number|null} [revisions[].seasonChangeLogId] SeasonChangeLog that holds the note
+ * @param {Object} options Options
+ * @param {number} options.userId User making the change (SYSTEM_USER_ID for tasks)
+ * @param {Transaction} [options.transaction] Sequelize transaction
+ * @returns {Promise<Array<Object>>} The created PublishingStatus rows
+ */
+export async function addPublishingRevisions(
+  revisions,
+  { userId, transaction = null },
+) {
+  if (!revisions.length) return [];
+
+  return inTransaction(transaction, (writeTransaction) =>
+    writeRevisions(revisions, { userId, transaction: writeTransaction }),
+  );
+}
+
+/**
  * Marks everything published in the given seasons as edited since it was last
  * published, so it has to be published again. The last published values stay
  * live in Strapi until then. Keys that aren't published are left alone.
@@ -223,24 +275,30 @@ export async function markSeasonsUnpublished(
   seasonIds,
   { userId, seasonChangeLogId = null, transaction = null },
 ) {
-  const publishedRows = await getLatestRevisions(seasonIds, {
-    where: { isPublished: true },
-    transaction,
+  if (!seasonIds.length) return 0;
+
+  return inTransaction(transaction, async (writeTransaction) => {
+    await lockSeasons(seasonIds, writeTransaction);
+
+    const publishedRows = await getLatestRevisions(seasonIds, {
+      where: { isPublished: true },
+      transaction: writeTransaction,
+    });
+
+    await addPublishingRevisions(
+      publishedRows.map((row) => ({
+        seasonId: row.seasonId,
+        isGateDetail: row.isGateDetail,
+        dateableId: row.dateableId,
+        dateTypeId: row.dateTypeId,
+        isPublished: false,
+        seasonChangeLogId,
+      })),
+      { userId, transaction: writeTransaction },
+    );
+
+    return publishedRows.length;
   });
-
-  await addPublishingRevisions(
-    publishedRows.map((row) => ({
-      seasonId: row.seasonId,
-      isGateDetail: row.isGateDetail,
-      dateableId: row.dateableId,
-      dateTypeId: row.dateTypeId,
-      isPublished: false,
-      seasonChangeLogId,
-    })),
-    { userId, transaction },
-  );
-
-  return publishedRows.length;
 }
 
 /**
@@ -262,20 +320,27 @@ export async function retireUnsentKeys(
   sentRevisions,
   { transaction = null } = {},
 ) {
+  if (!seasonIds.length) return 0;
+
   const sentKeys = new Set(sentRevisions.map(getKey));
-  const unsentRows = (
-    await getLatestRevisions(seasonIds, { transaction })
-  ).filter((row) => !sentKeys.has(getKey(row)));
 
-  if (unsentRows.length) {
-    await PublishingStatus.update(
-      { isLatestRevision: false },
-      {
-        where: { id: { [Op.in]: unsentRows.map((row) => row.id) } },
-        transaction,
-      },
-    );
-  }
+  return inTransaction(transaction, async (writeTransaction) => {
+    await lockSeasons(seasonIds, writeTransaction);
 
-  return unsentRows.length;
+    const unsentRows = (
+      await getLatestRevisions(seasonIds, { transaction: writeTransaction })
+    ).filter((row) => !sentKeys.has(getKey(row)));
+
+    if (unsentRows.length) {
+      await PublishingStatus.update(
+        { isLatestRevision: false },
+        {
+          where: { id: { [Op.in]: unsentRows.map((row) => row.id) } },
+          transaction: writeTransaction,
+        },
+      );
+    }
+
+    return unsentRows.length;
+  });
 }

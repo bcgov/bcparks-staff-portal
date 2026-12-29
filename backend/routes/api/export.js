@@ -21,6 +21,8 @@ import {
   GateDetail,
 } from "../../models/index.js";
 import * as DATE_TYPE from "../../constants/dateType.js";
+import * as STATUS from "../../constants/seasonStatus.js";
+import { getPublishedSeasonIds } from "../../utils/publishingStatus.js";
 import getExportDateTypeName from "../../utils/getExportDateTypeName.js";
 import getFrontendStatusLabel from "../../utils/getFrontendStatusLabel.js";
 import {
@@ -582,6 +584,12 @@ router.get(
       getDateRangeAnnualsMap(),
     ]);
 
+    // Published seasons keep the "approved" status, so export them as
+    // "published" from their publish state, as the Submit page shows them
+    const publishedSeasonIds = await getPublishedSeasonIds(
+      _.uniq(dateRanges.map((dateRange) => dateRange.season.id)),
+    );
+
     const rows = dateRanges
       // Format into a flat array for CSV output
       .map((dateRange) => {
@@ -613,6 +621,10 @@ router.get(
 
         // Get the most recent changelog entry for update time
         const latestChangeLog = season.changeLogs.at(0);
+
+        const displayedStatus = publishedSeasonIds.has(season.id)
+          ? STATUS.PUBLISHED
+          : season.status;
 
         // Calculate IS/RS team approval requirements from reservation-system coverage,
         // current gate details, and any historical gate information in the change logs.
@@ -702,8 +714,8 @@ router.get(
           // Excel shows the frontend label; CSV keeps the database value
           [colNames.STATUS]:
             exportFormat === "xlsx"
-              ? getFrontendStatusLabel(season.status)
-              : season.status,
+              ? getFrontendStatusLabel(displayedStatus)
+              : displayedStatus,
           [colNames.READY_TO_PUBLISH]: formatBoolean(season.readyToPublish),
           [colNames.UPDATE_TIME]: formatChangeLogDate(
             latestChangeLog?.createdAt,
