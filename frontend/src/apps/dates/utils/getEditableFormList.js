@@ -1,4 +1,5 @@
 import * as STATUS from "@/constants/seasonStatus";
+import isApprovedByUserTeams from "@/apps/dates/utils/isApprovedByUserTeams";
 
 /**
  * Builds an ordered list of the forms that can be opened from the Submit page table,
@@ -72,28 +73,6 @@ export default function getEditableFormList(tableData = [], sortOrder = []) {
   }
 
   return forms;
-}
-
-/**
- * Checks if the user's approval team(s) have already approved a form that's still pending HQ review.
- * Some seasons need approval from both IS and RS,
- * so they stay "pending review" after one team approves, but that team is done with them.
- * @param {Object} form Form from getEditableFormList
- * @param {Object} approverTeams The user's approval teams
- * @param {boolean} approverTeams.isInformationSvcApprover Whether the user approves for IS
- * @param {boolean} approverTeams.isReservationSvcApprover Whether the user approves for RS
- * @returns {boolean} True if the user's team(s) have already approved the form
- */
-function isApprovedByUserTeams(
-  form,
-  { isInformationSvcApprover, isReservationSvcApprover },
-) {
-  if (!isInformationSvcApprover && !isReservationSvcApprover) return false;
-
-  return (
-    (!isInformationSvcApprover || form.informationSvcApproved) &&
-    (!isReservationSvcApprover || form.reservationSvcApproved)
-  );
 }
 
 /**

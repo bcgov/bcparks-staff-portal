@@ -38,6 +38,8 @@ import globalFlashMessageContext from "@/contexts/FlashMessageContext";
 import * as STATUS from "@/constants/seasonStatus";
 import * as SEASON_TYPE from "@/apps/dates/constants/seasonType";
 import { findNextForm } from "@/apps/dates/utils/getEditableFormList";
+import { isPendingReviewApprovedByUserTeams } from "@/apps/dates/utils/isApprovedByUserTeams";
+import useApproverTeams from "@/apps/dates/hooks/useApproverTeams";
 import {
   isDateRangeChanged as isDateRangeChangedFromSaved,
   isDateRangeAnnualChanged as isDateRangeAnnualChangedFromSaved,
@@ -155,6 +157,7 @@ function SeasonForm({
 
   // Hooks
   const { ROLES, checkAccess, isParkOperator: parkOperator } = useAccess();
+  const approverTeams = useApproverTeams();
   const approver = checkAccess([ROLES.DOOT_APPROVER]);
   const submitter = checkAccess([ROLES.DOOT_SUBMITTER]);
 
@@ -262,6 +265,12 @@ function SeasonForm({
     (season?.requiresReservationSvcApproval || season?.reservationSvcApproved)
       ? season.reservationSvcApproved
       : null;
+
+  // HQ staff approvers: show "Pending HQ review" in green once their team has approved
+  const approvedByUserTeam = isPendingReviewApprovedByUserTeams(
+    season,
+    approverTeams,
+  );
 
   // Check season status and prompt user if needed (e.g., editing approved or published seasons)
   useEffect(() => {
@@ -1027,6 +1036,7 @@ function SeasonForm({
                   published={Boolean(season.isPublished)}
                   informationSvcApproved={informationSvcApproved}
                   reservationSvcApproved={reservationSvcApproved}
+                  approvedByUserTeam={approvedByUserTeam}
                 />
               </div>
             </div>

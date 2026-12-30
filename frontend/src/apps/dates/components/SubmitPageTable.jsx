@@ -12,6 +12,8 @@ import IconButton from "@/apps/dates/components/IconButton";
 import { formatDateRange } from "@/utils";
 import getDateTypeDisplayName from "@/apps/dates/utils/getDateTypeDisplayName";
 import useAccess from "@/hooks/useAccess";
+import useApproverTeams from "@/apps/dates/hooks/useApproverTeams";
+import { isPendingReviewApprovedByUserTeams } from "@/apps/dates/utils/isApprovedByUserTeams";
 import { useApiPost } from "@/hooks/useApi";
 import RefreshTableContext from "@/apps/dates/contexts/RefreshTableContext";
 import globalFlashMessageContext from "@/contexts/FlashMessageContext";
@@ -246,6 +248,7 @@ function StatusTableRow({
     () => checkAccess([ROLES.DOOT_APPROVER]),
     [checkAccess, ROLES.DOOT_APPROVER],
   );
+  const approverTeams = useApproverTeams();
 
   // If the season data is missing, don't render this row
   if (!season?.id) return null;
@@ -265,6 +268,12 @@ function StatusTableRow({
     (season.requiresReservationSvcApproval || season.reservationSvcApproved)
       ? season.reservationSvcApproved
       : null;
+
+  // HQ staff approvers: show "Pending HQ review" in green once their team has approved
+  const approvedByUserTeam = isPendingReviewApprovedByUserTeams(
+    season,
+    approverTeams,
+  );
 
   /**
    * Displays a flash message when the Season's Dates are approved.
@@ -321,6 +330,7 @@ function StatusTableRow({
                   published={Boolean(season.isPublished)}
                   informationSvcApproved={informationSvcApproved}
                   reservationSvcApproved={reservationSvcApproved}
+                  approvedByUserTeam={approvedByUserTeam}
                 />
               </div>
 

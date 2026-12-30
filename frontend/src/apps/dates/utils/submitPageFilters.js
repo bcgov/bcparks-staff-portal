@@ -1,15 +1,22 @@
 import * as DATE_TYPES from "@/apps/dates/constants/dateType.js";
 import * as STATUS from "@/constants/seasonStatus.js";
+import { isPendingReviewApprovedByUserTeams } from "@/apps/dates/utils/isApprovedByUserTeams.js";
 
 /**
- * Returns whether a season matches any of the selected status filters.
+ * Checks a season against the selected status filters.
  * Published seasons keep the "approved" status, so they match by the status
  * their badge shows: "published" instead of "approved".
- * @param {Object} season Season object, with status and isPublished
+ * For HQ staff approvers (IS/RS teams), "Approved" also matches seasons still pending HQ review
+ * that the user's team has approved, while the other team still needs to approve them.
+ * All other users see the original statuses.
+ * @param {Object} season Season with status, isPublished and IS/RS approval fields
  * @param {Array<string>} statusFilters Selected status filter values
- * @returns {boolean} True if the season matches a selected filter
+ * @param {Object} [approverTeams] The user's approval teams
+ * @param {boolean} [approverTeams.isInformationSvcApprover] Whether the user approves for IS
+ * @param {boolean} [approverTeams.isReservationSvcApprover] Whether the user approves for RS
+ * @returns {boolean} True if the season matches any of the selected statuses
  */
-function matchesStatusFilters(season, statusFilters) {
+export function matchesStatusFilters(season, statusFilters, approverTeams) {
   if (!season || !statusFilters.length) return false;
 
   // Match StatusBadge, which shows published seasons as "Published"
@@ -27,14 +34,16 @@ function matchesStatusFilters(season, statusFilters) {
     STATUS.RS_REVIEW_FILTER.value,
   );
 
-  const basicStatuses = statusFilters.filter(
-    (status) =>
-      status !== STATUS.PENDING_REVIEW.value &&
-      status !== STATUS.IS_REVIEW_FILTER.value &&
-      status !== STATUS.RS_REVIEW_FILTER.value,
+  const basicStatuses = new Set(
+    statusFilters.filter(
+      (status) =>
+        status !== STATUS.PENDING_REVIEW.value &&
+        status !== STATUS.IS_REVIEW_FILTER.value &&
+        status !== STATUS.RS_REVIEW_FILTER.value,
+    ),
   );
 
-  if (basicStatuses.includes(displayedStatus)) {
+  if (basicStatuses.has(displayedStatus)) {
     return true;
   }
 
@@ -43,11 +52,19 @@ function matchesStatusFilters(season, statusFilters) {
     return false;
   }
 
-  // If only parent pending is selected, include all pending review seasons.
+  // HQ staff approvers: "Approved" includes pending seasons their team has approved
+  if (
+    basicStatuses.has(STATUS.APPROVED.value) &&
+    isPendingReviewApprovedByUserTeams(season, approverTeams)
+  ) {
+    return true;
+  }
+
+  // If only parent pending is selected, or all of pending, IS review and RS review are selected,
+  // include all pending review seasons.
   if (
     isPendingReviewFilterSelected &&
-    !isIsReviewFilterSelected &&
-    !isRsReviewFilterSelected
+    isIsReviewFilterSelected === isRsReviewFilterSelected
   ) {
     return true;
   }
@@ -129,18 +146,27 @@ export function checkParkHard(park, filters) {
  * Soft filters only determine whether the park itself matches, but won't exclude it from the results.
  * @param {Object} park The park object to check
  * @param {Object} filters The active filter state
+ * @param {Object} [approverTeams] The user's IS/RS approval teams, for role-based status filters
  * @returns {boolean} False if the park doesn't match the soft filters, true otherwise
  */
-export function checkParkSoft(park, filters) {
+export function checkParkSoft(park, filters, approverTeams) {
   // Filter by status
   if (filters.status.length) {
     if (
       // Filter out if the regular season status doesn't match, and
       (!park.currentSeason.regular ||
-        !matchesStatusFilters(park.currentSeason.regular, filters.status)) &&
+        !matchesStatusFilters(
+          park.currentSeason.regular,
+          filters.status,
+          approverTeams,
+        )) &&
       // the winter season's status also doesn't match (or there is no winter season)
       (!park.currentSeason.winter ||
-        !matchesStatusFilters(park.currentSeason.winter, filters.status))
+        !matchesStatusFilters(
+          park.currentSeason.winter,
+          filters.status,
+          approverTeams,
+        ))
     ) {
       return false;
     }
@@ -208,9 +234,10 @@ export function checkParkSoft(park, filters) {
  * Filters a park's areas based on the active area-level filters.
  * @param {Array} parkAreas Array of park area objects to filter
  * @param {Object} filters The active filter state
+ * @param {Object} [approverTeams] The user's IS/RS approval teams, for role-based status filters
  * @returns {Array} Array of park areas that match the filters
  */
-export function getMatchingAreas(parkAreas, filters) {
+export function getMatchingAreas(parkAreas, filters, approverTeams) {
   if (parkAreas.length === 0) return [];
 
   return parkAreas.filter((parkArea) => {
@@ -222,7 +249,11 @@ export function getMatchingAreas(parkAreas, filters) {
 
       // If none of the statuses match, filter out
       if (
-        !matchesStatusFilters(parkArea.currentSeason.regular, filters.status)
+        !matchesStatusFilters(
+          parkArea.currentSeason.regular,
+          filters.status,
+          approverTeams,
+        )
       ) {
         return false;
       }
@@ -303,9 +334,10 @@ export function getMatchingAreas(parkAreas, filters) {
  * Filters a park's features based on the active feature-level filters.
  * @param {Array} features Array of feature objects to filter
  * @param {Object} filters The active filter state
+ * @param {Object} [approverTeams] The user's IS/RS approval teams, for role-based status filters
  * @returns {Array} Array of features that match the filters
  */
-export function getMatchingFeatures(features, filters) {
+export function getMatchingFeatures(features, filters, approverTeams) {
   if (features.length === 0) return [];
 
   return features.filter((feature) => {
@@ -315,7 +347,11 @@ export function getMatchingFeatures(features, filters) {
 
       // If none of the statuses match, filter out
       if (
-        !matchesStatusFilters(feature.currentSeason.regular, filters.status)
+        !matchesStatusFilters(
+          feature.currentSeason.regular,
+          filters.status,
+          approverTeams,
+        )
       ) {
         return false;
       }
@@ -376,9 +412,10 @@ export function getMatchingFeatures(features, filters) {
  * Each active filter must match the section (filters are combined with AND).
  * @param {Object} park The park object
  * @param {Object} filters The active filter state
+ * @param {Object} [approverTeams] The user's IS/RS approval teams, for role-based status filters
  * @returns {boolean} Whether to show the "Tiers and gate" section on the table
  */
-export function shouldShowTiersAndGateSection(park, filters) {
+export function shouldShowTiersAndGateSection(park, filters, approverTeams) {
   // If "Feature type" filters are set, hide the section.
   // Tiers and Gate have no applicable feature types.
   if (filters.featureTypes.length) {
@@ -390,7 +427,11 @@ export function shouldShowTiersAndGateSection(park, filters) {
     filters.status.length &&
     !(
       park.currentSeason.regular &&
-      matchesStatusFilters(park.currentSeason.regular, filters.status)
+      matchesStatusFilters(
+        park.currentSeason.regular,
+        filters.status,
+        approverTeams,
+      )
     )
   ) {
     return false;
@@ -430,9 +471,10 @@ export function shouldShowTiersAndGateSection(park, filters) {
  * Each active filter must match the section (filters are combined with AND).
  * @param {Object} park The park object
  * @param {Object} filters The active filter state
+ * @param {Object} [approverTeams] The user's IS/RS approval teams, for role-based status filters
  * @returns {boolean} Whether to show the "Winter fee" section on the table
  */
-export function shouldShowWinterFeeSection(park, filters) {
+export function shouldShowWinterFeeSection(park, filters, approverTeams) {
   // If the Park has no winter fee dates, never show the section
   if (!park.hasWinterFeeDates) return false;
 
@@ -447,7 +489,11 @@ export function shouldShowWinterFeeSection(park, filters) {
     filters.status.length &&
     !(
       park.currentSeason.winter &&
-      matchesStatusFilters(park.currentSeason.winter, filters.status)
+      matchesStatusFilters(
+        park.currentSeason.winter,
+        filters.status,
+        approverTeams,
+      )
     )
   ) {
     return false;

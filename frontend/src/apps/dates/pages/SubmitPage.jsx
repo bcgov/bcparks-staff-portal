@@ -14,6 +14,7 @@ import FilterStatus from "@/apps/dates/components/FilterStatus";
 import FormPanel from "@/apps/dates/components/FormPanel";
 import { ActionButton } from "@/components/ActionButton";
 import useAccess from "@/hooks/useAccess";
+import useApproverTeams from "@/apps/dates/hooks/useApproverTeams";
 import FlashMessageContext from "@/contexts/FlashMessageContext";
 import * as STATUS from "@/constants/seasonStatus.js";
 import RefreshTableContext from "@/apps/dates/contexts/RefreshTableContext";
@@ -82,6 +83,8 @@ function SubmitPage() {
   const params = useParams();
   const navigate = useNavigate();
   const { checkAccess, ROLES } = useAccess();
+  // HQ staff approvers' teams, for role-based status filters
+  const approverTeams = useApproverTeams();
   const globalFlashMessage = useContext(FlashMessageContext);
 
   // Load Park data for the table
@@ -314,34 +317,47 @@ function SubmitPage() {
       }
 
       // Show or hide the "Tiers and gate" / "Winter fee" sections if relevant filters are set.
-      const showTiersAndGate = shouldShowTiersAndGateSection(park, filters);
-      const showWinterFee = shouldShowWinterFeeSection(park, filters);
+      const showTiersAndGate = shouldShowTiersAndGateSection(
+        park,
+        filters,
+        approverTeams,
+      );
+      const showWinterFee = shouldShowWinterFeeSection(
+        park,
+        filters,
+        approverTeams,
+      );
 
       // If the Park doesn't match the Park-level "soft" filters, store that result.
       // We'll continue to check its areas and features to see if any of them match.
       // The Park only matches if at least one of its sections matches all filters.
       const parkMatch =
-        checkParkSoft(park, filters) && (showTiersAndGate || showWinterFee);
+        checkParkSoft(park, filters, approverTeams) &&
+        (showTiersAndGate || showWinterFee);
 
       // Gather matching park areas and features, and add annotations for grouping
-      const matchingAreas = getMatchingAreas(park.parkAreas, filters).map(
-        (parkArea) => ({
-          ...parkArea,
-          // Add the park name for grouping
-          // (Using the name instead of the ID preserves the sort order
-          // when we rebuild the data later for rendering the table)
-          parkName: park.name,
-          entityType: "parkArea",
-        }),
-      );
+      const matchingAreas = getMatchingAreas(
+        park.parkAreas,
+        filters,
+        approverTeams,
+      ).map((parkArea) => ({
+        ...parkArea,
+        // Add the park name for grouping
+        // (Using the name instead of the ID preserves the sort order
+        // when we rebuild the data later for rendering the table)
+        parkName: park.name,
+        entityType: "parkArea",
+      }));
 
-      const matchingFeatures = getMatchingFeatures(park.features, filters).map(
-        (feature) => ({
-          ...feature,
-          parkName: park.name,
-          entityType: "feature",
-        }),
-      );
+      const matchingFeatures = getMatchingFeatures(
+        park.features,
+        filters,
+        approverTeams,
+      ).map((feature) => ({
+        ...feature,
+        parkName: park.name,
+        entityType: "feature",
+      }));
 
       // If nothing matches, exclude the entire park
       if (
@@ -387,7 +403,7 @@ function SubmitPage() {
     });
 
     return results;
-  }, [parks, filters, parkFiltersActive, metadataLoaded]);
+  }, [parks, filters, parkFiltersActive, metadataLoaded, approverTeams]);
 
   // Format data for rendering in the table
   const tableData = useMemo(() => {
