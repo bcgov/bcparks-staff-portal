@@ -26,6 +26,10 @@ import {
   fetchSeasonIdsWithGateHistory,
 } from "../../utils/seasonApprovalHelpers.js";
 import getCurrentSeasonIds from "../../utils/getCurrentSeasonIds.js";
+import {
+  addDateTypeStatesToParks,
+  fetchDateTypePublishStates,
+} from "../../utils/dateTypeStates.js";
 import * as DATE_TYPE from "../../constants/dateType.js";
 import * as SEASON_TYPE from "../../constants/seasonType.js";
 import * as USER_ROLES from "../../constants/userRoles.js";
@@ -781,11 +785,18 @@ router.get(
           })
         : Promise.resolve([]);
 
-    // Fetch season notes and last updated info in parallel
-    const [seasonNotesMap, lastUpdatedResult] = await Promise.all([
-      seasonNotesQuery,
-      lastUpdatedQuery,
+    // Fetch date type publish state for current seasons
+    const publishStatesQuery = fetchDateTypePublishStates([
+      ...currentSeasonIds,
     ]);
+
+    // Fetch season notes, last updated info and publish state in parallel
+    const [seasonNotesMap, lastUpdatedResult, publishStates] =
+      await Promise.all([
+        seasonNotesQuery,
+        lastUpdatedQuery,
+        publishStatesQuery,
+      ]);
 
     // Fetch gate history for all current seasons in one query so the approval
     // calculation below remains synchronous.
@@ -893,6 +904,9 @@ router.get(
       output,
       seasonIdsWithGateHistory,
     );
+
+    // Add each date type row's publish state and owning team (IS or RS)
+    output = addDateTypeStatesToParks(output, publishStates);
 
     res.json(output);
   }),
