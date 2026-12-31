@@ -186,9 +186,25 @@ function getDisplayGroupedDateRanges(groupedDateRanges, showWinterFeeDates) {
   );
 }
 
-function ApproveButton({ seasonId, status, onApprove }) {
-  // disable the approve button if a season is already approved, published, or requested by HQ
-  const isDisabled = status !== "pending review";
+/**
+ * Quick Approve button for a season row.
+ * @param {Object} props Component props
+ * @param {number} props.seasonId Season ID
+ * @param {string} props.status Season status
+ * @param {boolean} [props.approvedByUserTeam=false] The user's team(s) already approved
+ *   this "Pending HQ review" season, so there's nothing left for them to approve
+ * @param {Function} props.onApprove Called with the resolved status after approving
+ * @returns {JSX.Element} The approve button
+ */
+function ApproveButton({
+  seasonId,
+  status,
+  approvedByUserTeam = false,
+  onApprove,
+}) {
+  // disable the approve button if a season is already approved, published, or requested by HQ,
+  // or if the user's team has already approved it and it's only waiting on the other team
+  const isDisabled = status !== "pending review" || approvedByUserTeam;
   const flashMessage = useContext(globalFlashMessageContext);
   const { refreshTable } = useContext(RefreshTableContext);
   const { sendData: sendSave, loading: sendingSave } = useApiPost(
@@ -229,6 +245,7 @@ function ApproveButton({ seasonId, status, onApprove }) {
 ApproveButton.propTypes = {
   seasonId: PropTypes.number.isRequired,
   status: PropTypes.string.isRequired,
+  approvedByUserTeam: PropTypes.bool,
   onApprove: PropTypes.func.isRequired,
 };
 
@@ -344,6 +361,7 @@ function StatusTableRow({
                 <ApproveButton
                   seasonId={season.id}
                   status={season.status}
+                  approvedByUserTeam={approvedByUserTeam}
                   onApprove={onApprove}
                 />
               )}

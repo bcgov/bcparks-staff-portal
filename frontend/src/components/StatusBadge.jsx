@@ -89,7 +89,10 @@ export default function StatusBadge({
 
   // DOOT-only
   // HQ staff approvers: "Pending HQ review" is complete for their team, so show it in green
-  if (approvedByUserTeam && status === STATUS.PENDING_REVIEW.value) {
+  const showApprovedByUserTeam =
+    approvedByUserTeam && status === STATUS.PENDING_REVIEW.value;
+
+  if (showApprovedByUserTeam) {
     colorClass = "text-bg-success";
   }
 
@@ -141,6 +144,9 @@ export default function StatusBadge({
             <span key={prop} className="status-badge-team">
               <FontAwesomeIcon icon={isTeamApproved ? faCheck : faClock} />
               {abbreviation}
+              <span className="visually-hidden">
+                {isTeamApproved ? " approved" : " pending"}
+              </span>
             </span>
           );
         })}
@@ -153,6 +159,10 @@ export default function StatusBadge({
   return (
     <span className={classes}>
       {approver && icon ? icon : badgeLabel}
+
+      {showApprovedByUserTeam && (
+        <span className="visually-hidden">, approved by your team</span>
+      )}
 
       {teamApprovalGroup && (
         <>
