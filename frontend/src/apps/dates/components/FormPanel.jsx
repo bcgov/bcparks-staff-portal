@@ -637,12 +637,20 @@ function SeasonForm({
     );
   }, [shouldShowErrorSummary, validation.errors, INTERNAL_NOTES_ERROR_ID]);
 
-  // Primary action button is disabled when the form has no changes in "Edit published seasons" mode,
+  // True if the form currently differs from the saved season.
+  // Unlike dataChanged, this goes back to false when an edit is reverted.
+  const hasCurrentChanges =
+    hasDateChanges ||
+    readyToPublishChanged ||
+    Boolean(changesPayload?.notes?.length);
+
+  // Primary action button is disabled in "Edit published seasons" mode when the form has no changes,
   // or when the user's team has already approved this "Pending HQ review" season
-  // (approving again would only add another change log entry).
+  // and the form currently has no changes (approving again would only add another change log entry).
   // Otherwise, it's always enabled on regular season forms.
   const disablePrimaryActionButton =
-    (isEditingPublishedSeason || approvedByUserTeam) && !dataChanged;
+    (isEditingPublishedSeason && !dataChanged) ||
+    (approvedByUserTeam && !hasCurrentChanges);
 
   // Save draft always disabled in "Edit published seasons" mode.
   // Save draft is disabled on regular season forms when the form has no changes.
@@ -1227,13 +1235,7 @@ function FormPanel({
   const [dataChanged, setDataChanged] = useState(false);
 
   // Check user's approval team
-  const { ROLES, checkAccess } = useAccess();
-  const isInformationSvcApprover = checkAccess([
-    ROLES.INFORMATION_SVC_APPROVER,
-  ]);
-  const isReservationSvcApprover = checkAccess([
-    ROLES.RESERVATION_SVC_APPROVER,
-  ]);
+  const approverTeams = useApproverTeams();
   const globalFlashMessage = useContext(globalFlashMessageContext);
 
   // Keep the season ID and level together, so they always update in the same render.
@@ -1400,17 +1402,8 @@ function FormPanel({
   // The next form in the table that still needs to be submitted or approved
   // Skipping forms the user's approval team has already approved
   const nextForm = useMemo(
-    () =>
-      findNextForm(formList, selectedSeasonId, {
-        isInformationSvcApprover,
-        isReservationSvcApprover,
-      }),
-    [
-      formList,
-      selectedSeasonId,
-      isInformationSvcApprover,
-      isReservationSvcApprover,
-    ],
+    () => findNextForm(formList, selectedSeasonId, approverTeams),
+    [formList, selectedSeasonId, approverTeams],
   );
 
   // Opens the next form in the panel, without closing it

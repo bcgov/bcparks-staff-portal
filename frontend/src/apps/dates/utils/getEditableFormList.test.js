@@ -293,10 +293,21 @@ describe("findNextForm", () => {
   });
 
   it("skips forms the user's approval team has already approved", () => {
+    // These seasons need both teams' approval
+    const needsBoth = {
+      requiresInformationSvcApproval: true,
+      requiresReservationSvcApproval: true,
+    };
     const list = [
-      form(1, STATUS.PENDING_REVIEW.value),
-      form(2, STATUS.PENDING_REVIEW.value, { reservationSvcApproved: true }),
-      form(3, STATUS.PENDING_REVIEW.value, { informationSvcApproved: true }),
+      form(1, STATUS.PENDING_REVIEW.value, needsBoth),
+      form(2, STATUS.PENDING_REVIEW.value, {
+        ...needsBoth,
+        reservationSvcApproved: true,
+      }),
+      form(3, STATUS.PENDING_REVIEW.value, {
+        ...needsBoth,
+        informationSvcApproved: true,
+      }),
     ];
 
     expect(findNextForm(list, 1, { isReservationSvcApprover: true })).toEqual(
@@ -314,5 +325,20 @@ describe("findNextForm", () => {
     ).toEqual(list[1]);
     // Users without a team role don't skip pending forms
     expect(findNextForm(list, 1)).toEqual(list[1]);
+  });
+
+  it("doesn't skip forms with no required team approval outstanding", () => {
+    // e.g. a sync removed the dates that needed IS approval after RS approved
+    const list = [
+      form(1, STATUS.PENDING_REVIEW.value),
+      form(2, STATUS.PENDING_REVIEW.value, {
+        requiresReservationSvcApproval: true,
+        reservationSvcApproved: true,
+      }),
+    ];
+
+    expect(findNextForm(list, 1, { isReservationSvcApprover: true })).toEqual(
+      list[1],
+    );
   });
 });
