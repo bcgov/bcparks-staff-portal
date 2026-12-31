@@ -637,9 +637,12 @@ function SeasonForm({
     );
   }, [shouldShowErrorSummary, validation.errors, INTERNAL_NOTES_ERROR_ID]);
 
-  // Primary action button is disabled in "Edit published seasons" mode when the form has no changes.
-  // Primary action button is always enabled on regular season forms.
-  const disablePrimaryActionButton = isEditingPublishedSeason && !dataChanged;
+  // Primary action button is disabled when the form has no changes in "Edit published seasons" mode,
+  // or when the user's team has already approved this "Pending HQ review" season
+  // (approving again would only add another change log entry).
+  // Otherwise, it's always enabled on regular season forms.
+  const disablePrimaryActionButton =
+    (isEditingPublishedSeason || approvedByUserTeam) && !dataChanged;
 
   // Save draft always disabled in "Edit published seasons" mode.
   // Save draft is disabled on regular season forms when the form has no changes.

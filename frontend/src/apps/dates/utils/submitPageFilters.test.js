@@ -149,6 +149,16 @@ describe("matchesStatusFilters", () => {
       ).toBe(true);
     });
 
+    it("doesn't match pending seasons with no required approval outstanding", () => {
+      expect(
+        matchesStatusFilters(
+          { ...pendingApprovedByRS, requiresInformationSvcApproval: false },
+          [APPROVED],
+          RS_TEAM,
+        ),
+      ).toBe(false);
+    });
+
     it("doesn't match pending seasons the user's team still needs to approve", () => {
       expect(
         matchesStatusFilters(pendingApprovedByRS, [APPROVED], IS_TEAM),

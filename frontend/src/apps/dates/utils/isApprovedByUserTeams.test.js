@@ -53,6 +53,8 @@ describe("isPendingReviewApprovedByUserTeams", () => {
   const pendingApprovedByRS = {
     status: STATUS.PENDING_REVIEW.value,
     isPublished: false,
+    requiresInformationSvcApproval: true,
+    requiresReservationSvcApproval: true,
     informationSvcApproved: false,
     reservationSvcApproved: true,
   };
@@ -89,5 +91,15 @@ describe("isPendingReviewApprovedByUserTeams", () => {
 
   it("returns false without a season", () => {
     expect(isPendingReviewApprovedByUserTeams(null, RS_TEAM)).toBe(false);
+  });
+
+  it("returns false when no required team approval is outstanding", () => {
+    // e.g. a sync removed the dates that needed IS approval after RS approved
+    expect(
+      isPendingReviewApprovedByUserTeams(
+        { ...pendingApprovedByRS, requiresInformationSvcApproval: false },
+        RS_TEAM,
+      ),
+    ).toBe(false);
   });
 });
