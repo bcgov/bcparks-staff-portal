@@ -12,6 +12,8 @@ import IconButton from "@/apps/dates/components/IconButton";
 import { formatDateRange } from "@/utils";
 import getDateTypeDisplayName from "@/apps/dates/utils/getDateTypeDisplayName";
 import useAccess from "@/hooks/useAccess";
+import useApproverTeams from "@/apps/dates/hooks/useApproverTeams";
+import { isPendingReviewApprovedByUserTeams } from "@/apps/dates/utils/isApprovedByUserTeams";
 import { useApiPost } from "@/hooks/useApi";
 import RefreshTableContext from "@/apps/dates/contexts/RefreshTableContext";
 import globalFlashMessageContext from "@/contexts/FlashMessageContext";
@@ -184,9 +186,25 @@ function getDisplayGroupedDateRanges(groupedDateRanges, showWinterFeeDates) {
   );
 }
 
-function ApproveButton({ seasonId, status, onApprove }) {
-  // disable the approve button if a season is already approved, published, or requested by HQ
-  const isDisabled = status !== "pending review";
+/**
+ * Quick Approve button for a season row.
+ * @param {Object} props Component props
+ * @param {number} props.seasonId Season ID
+ * @param {string} props.status Season status
+ * @param {boolean} [props.approvedByUserTeam=false] The user's team(s) already approved
+ *   this "Pending HQ review" season, so there's nothing left for them to approve
+ * @param {Function} props.onApprove Called with the resolved status after approving
+ * @returns {JSX.Element} The approve button
+ */
+function ApproveButton({
+  seasonId,
+  status,
+  approvedByUserTeam = false,
+  onApprove,
+}) {
+  // disable the approve button if a season is already approved, published, or requested by HQ,
+  // or if the user's team has already approved it and it's only waiting on the other team
+  const isDisabled = status !== "pending review" || approvedByUserTeam;
   const flashMessage = useContext(globalFlashMessageContext);
   const { refreshTable } = useContext(RefreshTableContext);
   const { sendData: sendSave, loading: sendingSave } = useApiPost(
@@ -227,6 +245,7 @@ function ApproveButton({ seasonId, status, onApprove }) {
 ApproveButton.propTypes = {
   seasonId: PropTypes.number.isRequired,
   status: PropTypes.string.isRequired,
+  approvedByUserTeam: PropTypes.bool,
   onApprove: PropTypes.func.isRequired,
 };
 
@@ -246,6 +265,7 @@ function StatusTableRow({
     () => checkAccess([ROLES.DOOT_APPROVER]),
     [checkAccess, ROLES.DOOT_APPROVER],
   );
+  const approverTeams = useApproverTeams();
 
   // If the season data is missing, don't render this row
   if (!season?.id) return null;
@@ -265,6 +285,12 @@ function StatusTableRow({
     (season.requiresReservationSvcApproval || season.reservationSvcApproved)
       ? season.reservationSvcApproved
       : null;
+
+  // HQ staff approvers: show "Pending HQ review" in green once their team has approved
+  const approvedByUserTeam = isPendingReviewApprovedByUserTeams(
+    season,
+    approverTeams,
+  );
 
   /**
    * Displays a flash message when the Season's Dates are approved.
@@ -321,6 +347,7 @@ function StatusTableRow({
                   published={Boolean(season.isPublished)}
                   informationSvcApproved={informationSvcApproved}
                   reservationSvcApproved={reservationSvcApproved}
+                  approvedByUserTeam={approvedByUserTeam}
                 />
               </div>
 
@@ -334,6 +361,7 @@ function StatusTableRow({
                 <ApproveButton
                   seasonId={season.id}
                   status={season.status}
+                  approvedByUserTeam={approvedByUserTeam}
                   onApprove={onApprove}
                 />
               )}

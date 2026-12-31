@@ -1,4 +1,5 @@
 import * as STATUS from "@/constants/seasonStatus";
+import { isPendingReviewApprovedByUserTeams } from "@/apps/dates/utils/isApprovedByUserTeams";
 
 /**
  * Builds an ordered list of the forms that can be opened from the Submit page table,
@@ -6,7 +7,7 @@ import * as STATUS from "@/constants/seasonStatus";
  * Used to find the "next" form when continuing to the next form after submitting.
  * @param {Array<Object>} tableData Filtered park data, formatted for the Submit page table
  * @param {Array<Object>} sortOrder Park area type / feature type grouping order (from getTableSortOrder)
- * @returns {Array<{seasonId: number, level: string, status: string, isPublished: boolean, informationSvcApproved: boolean, reservationSvcApproved: boolean, parkId: number}>} Ordered list of editable forms
+ * @returns {Array<{seasonId: number, level: string, status: string, isPublished: boolean, requiresInformationSvcApproval: boolean, requiresReservationSvcApproval: boolean, informationSvcApproved: boolean, reservationSvcApproved: boolean, parkId: number}>} Ordered list of editable forms
  */
 export default function getEditableFormList(tableData = [], sortOrder = []) {
   // The table doesn't render any rows until the sort order is loaded
@@ -23,6 +24,12 @@ export default function getEditableFormList(tableData = [], sortOrder = []) {
       level,
       status: season.status,
       isPublished: Boolean(season.isPublished),
+      requiresInformationSvcApproval: Boolean(
+        season.requiresInformationSvcApproval,
+      ),
+      requiresReservationSvcApproval: Boolean(
+        season.requiresReservationSvcApproval,
+      ),
       informationSvcApproved: Boolean(season.informationSvcApproved),
       reservationSvcApproved: Boolean(season.reservationSvcApproved),
       parkId: park.id,
@@ -75,28 +82,6 @@ export default function getEditableFormList(tableData = [], sortOrder = []) {
 }
 
 /**
- * Checks if the user's approval team(s) have already approved a form that's still pending HQ review.
- * Some seasons need approval from both IS and RS,
- * so they stay "pending review" after one team approves, but that team is done with them.
- * @param {Object} form Form from getEditableFormList
- * @param {Object} approverTeams The user's approval teams
- * @param {boolean} approverTeams.isInformationSvcApprover Whether the user approves for IS
- * @param {boolean} approverTeams.isReservationSvcApprover Whether the user approves for RS
- * @returns {boolean} True if the user's team(s) have already approved the form
- */
-function isApprovedByUserTeams(
-  form,
-  { isInformationSvcApprover, isReservationSvcApprover },
-) {
-  if (!isInformationSvcApprover && !isReservationSvcApprover) return false;
-
-  return (
-    (!isInformationSvcApprover || form.informationSvcApproved) &&
-    (!isReservationSvcApprover || form.reservationSvcApproved)
-  );
-}
-
-/**
  * Checks if a form is already approved or published, so it doesn't need any action.
  * Published seasons keep the "approved" status; isPublished comes from their publish state.
  * @param {Object} form Form from getEditableFormList
@@ -108,7 +93,8 @@ function isApprovedOrPublished(form) {
 
 /**
  * Finds the next form after the current one that still needs to be submitted or approved by the user.
- * Approved and published seasons are skipped, as are seasons the user's approval team has already approved.
+ * Approved and published seasons are skipped, as are pending seasons the user's approval team
+ * has already approved and that are still waiting on another team (the same rule as the approval buttons).
  * There's no next form when the current form is approved or published,
  * so users only continue from forms that need action.
  * @param {Array<{seasonId: number, level: string, status: string}>|null} formList Ordered list from getEditableFormList
@@ -118,11 +104,7 @@ function isApprovedOrPublished(form) {
  * @param {boolean} [approverTeams.isReservationSvcApprover=false] Whether the user approves for Reservation Services
  * @returns {{seasonId: number, level: string, status: string}|null} The next form, or null if there isn't one
  */
-export function findNextForm(
-  formList,
-  seasonId,
-  { isInformationSvcApprover = false, isReservationSvcApprover = false } = {},
-) {
+export function findNextForm(formList, seasonId, approverTeams = {}) {
   if (!formList) return null;
 
   const currentIndex = formList.findIndex((form) => form.seasonId === seasonId);
@@ -140,10 +122,7 @@ export function findNextForm(
     remainingForms.find(
       (form) =>
         !isApprovedOrPublished(form) &&
-        !isApprovedByUserTeams(form, {
-          isInformationSvcApprover,
-          isReservationSvcApprover,
-        }),
+        !isPendingReviewApprovedByUserTeams(form, approverTeams),
     ) ?? null
   );
 }

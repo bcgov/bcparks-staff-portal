@@ -53,6 +53,8 @@ const STATUS_CONFIG_MAP = new Map([...DOOT_STATUS_MAP, ...ACT_STATUS_MAP]);
  * @param {boolean} [props.approver=false] Whether the user is an approver
  * @param {boolean} [props.informationSvcApproved] DOOT: IS team approval, for the RS/IS icons
  * @param {boolean} [props.reservationSvcApproved] DOOT: RS team approval, for the RS/IS icons
+ * @param {boolean} [props.approvedByUserTeam=false] DOOT: the HQ staff user's team has approved
+ *   a season that's still "Pending HQ review". Shows the pending badge in green.
  * @param {string} [props.className] Extra CSS classes
  * @returns {JSX.Element|null} The badge, or null if there's no status
  */
@@ -63,6 +65,7 @@ export default function StatusBadge({
   approver = false,
   informationSvcApproved,
   reservationSvcApproved,
+  approvedByUserTeam = false,
   className = "",
 }) {
   const tooltipId = useId();
@@ -82,6 +85,15 @@ export default function StatusBadge({
 
     colorClass = cssClass;
     badgeLabel = label ?? displayText;
+  }
+
+  // DOOT-only
+  // HQ staff approvers: "Pending HQ review" is complete for their team, so show it in green
+  const showApprovedByUserTeam =
+    approvedByUserTeam && status === STATUS.PENDING_REVIEW.value;
+
+  if (showApprovedByUserTeam) {
+    colorClass = "text-bg-success";
   }
 
   // ACT advisory/closure status icon for approvers
@@ -132,6 +144,9 @@ export default function StatusBadge({
             <span key={prop} className="status-badge-team">
               <FontAwesomeIcon icon={isTeamApproved ? faCheck : faClock} />
               {abbreviation}
+              <span className="visually-hidden">
+                {isTeamApproved ? " approved" : " pending"}
+              </span>
             </span>
           );
         })}
@@ -144,6 +159,10 @@ export default function StatusBadge({
   return (
     <span className={classes}>
       {approver && icon ? icon : badgeLabel}
+
+      {showApprovedByUserTeam && (
+        <span className="visually-hidden">, approved by your team</span>
+      )}
 
       {teamApprovalGroup && (
         <>
@@ -162,5 +181,6 @@ StatusBadge.propTypes = {
   approver: PropTypes.bool,
   informationSvcApproved: PropTypes.bool,
   reservationSvcApproved: PropTypes.bool,
+  approvedByUserTeam: PropTypes.bool,
   className: PropTypes.string,
 };
